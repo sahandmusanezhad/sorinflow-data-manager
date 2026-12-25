@@ -31,9 +31,9 @@ Four more choose a model for each kind of work:
 | `LLM_MODEL_VISION` | `vision`: photos into labels | `openai/gpt-4.1-mini` |
 | `LLM_MODEL_EMBED` | `embed`: text into vectors | `openai/text-embedding-3-small` |
 
-The names are passed to the gateway exactly as written. Some gateways put the
-provider in front of the name and OpenAI itself does not, so set all four to names
-your gateway lists.
+With a key from OpenAI the defaults work as they are: its own address gets the names
+without `openai/` in front. Any other gateway gets them exactly as written, so set all
+four to names it lists.
 
 The panel's AI screen can override a model, set the daily limit, switch an agent off
 and test the connection. It shows whether a key is set and never shows the key.
@@ -174,9 +174,10 @@ Every call writes one row to `ai_usage`: which agent, which model, how many toke
 the price, how long it took and whether it worked. The panel adds it up for today,
 for the month and for each agent.
 
-**The price comes from the gateway's answer.** The ledger uses the `cost` field in
-the reply. A gateway that does not send one is recorded as free, and then the daily
-limit cannot stop anything. In that case set a limit at the gateway as well.
+**The price comes from the gateway's answer**, from the `cost` field in the reply. Some
+do not send one, OpenAI's own API among them. There the price is an estimate: one dollar
+for a million tokens, which is a little above what the default models cost. Set
+`LLM_PRICE_PER_MILLION` to the price of yours, or to `0` for a model you run yourself.
 
 The limit is 2 dollars a day until you change it in the panel. When it is reached,
 the agents stop until midnight in Tehran. The panel's test button still works.

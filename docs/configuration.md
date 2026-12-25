@@ -142,6 +142,7 @@ The nine that set the pace, from `SCRAPER_REVEAL_MIN_GAP_SECONDS` to
 | `LLM_MODEL_READ` | `openai/gpt-4.1-mini` | Reads listings and wishes |
 | `LLM_MODEL_VISION` | `openai/gpt-4.1-mini` | Looks at photos |
 | `LLM_MODEL_EMBED` | `openai/text-embedding-3-small` | Turns text into vectors |
+| `LLM_PRICE_PER_MILLION` | `1.0` | Dollars for a million tokens, for a gateway that does not say what a call cost. The daily limit counts with it. `0` means free |
 | `LIARA_API_TOKEN` | empty | Shows the credit of an account at Liara, one of the gateways |
 
 ### SMS

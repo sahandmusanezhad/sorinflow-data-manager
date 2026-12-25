@@ -12,9 +12,10 @@ through this module and nothing else. What lives here, once:
     environment, overridable from the panel's AI card;
   * the privacy rule — phone numbers and e-mail addresses are masked before
     anything leaves for a third party, in one place, for every agent;
-  * the ledger and the cap — one ai_usage row per call with Liara's own cost
-    figure, and a daily cap in dollars: past it, background agents stop until
-    tomorrow (BudgetExceeded) and the panel says so;
+  * the ledger and the cap — one ai_usage row per call with the gateway's own
+    cost figure, or one worked out from the tokens, and a daily cap in dollars:
+    past it, background agents stop until tomorrow (BudgetExceeded) and the
+    panel says so;
   * structured answers — JSON mode with a pydantic schema, one retry on a
     malformed answer, then LLMError — never a half-parsed dict.
 
@@ -106,6 +107,14 @@ def workspace_id() -> str:
     return m.group(1) if m else ""
 
 
+def _name_here(model: str) -> str:
+    """Liara and OpenRouter call a model provider/model, and so do the defaults.
+    OpenAI's own API knows its models without the «openai/» in front."""
+    if "//api.openai.com/" in (settings.llm_base_url or ""):
+        return model.removeprefix("openai/")
+    return model
+
+
 async def config(db) -> Dict[str, Any]:
     """What is in effect: env first, the panel's overrides on top."""
     rows = {}
@@ -116,7 +125,7 @@ async def config(db) -> Dict[str, Any]:
     models, sources = {}, {}
     for job, env_val in env_models().items():
         panel = (rows.get(KEY_MODELS[job]) or "").strip()
-        models[job] = panel or env_val
+        models[job] = _name_here(panel or env_val)
         sources[job] = "panel" if panel else "env"
     try:
         cap = float(rows.get(KEY_CAP)) if rows.get(KEY_CAP) else DEFAULT_CAP_USD
@@ -186,6 +195,17 @@ async def spent_today(db) -> float:
     return float((await db.execute(
         select(func.coalesce(func.sum(AiUsage.cost_usd), 0.0))
         .where(AiUsage.created_at >= _day_start_utc()))).scalar_one() or 0.0)
+
+
+def _priced(usage: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The usage block, always with a cost. Liara and OpenRouter say what a call
+    cost. Where nobody does it is worked out from the tokens: a cap that adds up
+    zeros never closes."""
+    usage = dict(usage or {})
+    if usage.get("cost") is None:
+        tokens = int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)
+        usage["cost"] = tokens * settings.llm_price_per_million / 1_000_000
+    return usage
 
 
 async def _record(agent: str, job: str, model: str, usage: Dict[str, Any], ms: int,
@@ -361,7 +381,7 @@ async def chat(job: str, messages: List[Dict[str, Any]], *, agent: str, db=None,
                 await _record(agent, job, model, {}, ms, False, last_error)
                 raise LLMError(last_error)
             data = resp.json()
-            usage = data.get("usage") or {}
+            usage = _priced(data.get("usage"))
             choice = (data.get("choices") or [{}])[0]
             message = _clean_turn(choice.get("message") or {})
             content = message.get("content") or ""
@@ -435,7 +455,7 @@ async def embed(texts: List[str], *, agent: str, db=None, timeout: float = TIMEO
         await _record(agent, "embed", model, {}, ms, False, err)
         raise LLMError(err)
     data = resp.json()
-    await _record(agent, "embed", model, data.get("usage") or {}, ms, True)
+    await _record(agent, "embed", model, _priced(data.get("usage")), ms, True)
     rows = sorted(data.get("data") or [], key=lambda d: d.get("index", 0))
     return [r["embedding"] for r in rows]
 

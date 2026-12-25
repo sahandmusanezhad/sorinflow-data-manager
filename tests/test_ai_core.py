@@ -8,6 +8,7 @@ ledger and the daily cap — in one place, so an agent added later inherits
 all five instead of re-implementing them.
 """
 import asyncio
+import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -117,6 +118,25 @@ class TestTheGate:
         with pytest.raises(llm.BudgetExceeded):
             asyncio.run(llm.chat("write", [{"role": "user", "content": "x"}], agent="t", db=object()))
 
+    def test_the_cap_closes_where_nobody_says_the_price(self, configured, monkeypatch):
+        """OpenAI's own API, which is the default address, answers with tokens
+        and no cost. Every call counted as free and the cap never closed."""
+        configured["rows"][llm.KEY_CAP] = "0.002"
+        monkeypatch.setattr(llm.settings, "llm_price_per_million", 1.0, raising=False)
+        _gateway(monkeypatch, lambda r: httpx.Response(200, json={
+            "choices": [{"message": {"content": "سلام"}}], "data": [{"index": 0, "embedding": [0.1]}],
+            "usage": {"prompt_tokens": 1200, "completion_tokens": 300}}))
+        asyncio.run(llm.chat("write", [{"role": "user", "content": "x"}], agent="t", db=object()))
+        assert configured["ledger"][-1]["cost"] == pytest.approx(0.0015)
+        asyncio.run(llm.embed(["x"], agent="t", db=object()))
+        with pytest.raises(llm.BudgetExceeded):
+            asyncio.run(llm.chat("write", [{"role": "user", "content": "x"}], agent="t", db=object()))
+
+    def test_a_gateway_that_says_free_is_believed(self, configured, monkeypatch):
+        _gateway(monkeypatch, lambda r: _answer("سلام", cost=0))
+        asyncio.run(llm.chat("write", [{"role": "user", "content": "x"}], agent="t", db=object()))
+        assert configured["ledger"][-1]["cost"] == 0
+
     def test_the_panel_test_ignores_the_cap(self, configured, monkeypatch):
         configured["rows"][llm.KEY_CAP] = "0"
         _gateway(monkeypatch, lambda r: _answer("سلام سورین"))
@@ -125,6 +145,26 @@ class TestTheGate:
 
 
 class TestTheModels:
+
+    @pytest.mark.parametrize("address,read,embed", [
+        ("https://api.openai.com/v1", "gpt-4.1-mini", "text-embedding-3-small"),
+        ("https://openrouter.ai/api/v1", "openai/gpt-4.1-mini", "openai/text-embedding-3-small"),
+    ])
+    def test_the_defaults_fit_the_default_address(self, configured, monkeypatch, address, read, embed):
+        """OpenAI's own API knows no «openai/gpt-4.1-mini». With nothing but a
+        key from there, three of the four kinds of work answered 404."""
+        monkeypatch.setattr(llm.settings, "llm_base_url", address, raising=False)
+        monkeypatch.setattr(llm.settings, "llm_model_read", "openai/gpt-4.1-mini", raising=False)
+        asked = []
+
+        def gateway(request):
+            asked.append(json.loads(request.content)["model"])
+            return httpx.Response(200, json={"choices": [{"message": {"content": "x"}}], "usage": {"cost": 0},
+                                             "data": [{"index": 0, "embedding": [0.1]}]})
+        _gateway(monkeypatch, gateway)
+        asyncio.run(llm.chat("read", [{"role": "user", "content": "x"}], agent="t", db=object()))
+        asyncio.run(llm.embed(["x"], agent="t", db=object()))
+        assert asked == [read, embed]
 
     def test_each_job_gets_its_own_model_and_the_panel_wins(self, configured, monkeypatch):
         seen = []

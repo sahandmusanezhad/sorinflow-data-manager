@@ -242,6 +242,10 @@ class Settings(BaseSettings):
     llm_model_read: str = Field(default="openai/gpt-4.1-mini", env="LLM_MODEL_READ")
     llm_model_vision: str = Field(default="openai/gpt-4.1-mini", env="LLM_MODEL_VISION")
     llm_model_embed: str = Field(default="openai/text-embedding-3-small", env="LLM_MODEL_EMBED")
+    # Dollars for a million tokens, for a gateway that does not say what a call
+    # cost. OpenAI's own API is one, and the daily cap needs a number to add up.
+    # A little above the small models that are the defaults here. 0 = free.
+    llm_price_per_million: float = Field(default=1.0, env="LLM_PRICE_PER_MILLION")
     # Liara's account token, for the credit and usage lines on the AI card —
     # GET only. Empty = those lines say «تنظیم نشده».
     liara_api_token: str = Field(default="", env="LIARA_API_TOKEN")
