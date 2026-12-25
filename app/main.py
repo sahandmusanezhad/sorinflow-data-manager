@@ -1242,16 +1242,14 @@ except Exception as e:
 # than protected.
 
 
-# API information endpoint
+# API information endpoint. Anyone may ask, so nothing about the server itself:
+# the monitoring screen has that, for those who may see it.
 @app.get("/api/info")
 async def api_info():
     """Get API information"""
     return {
         "name": settings.app_name,
         "version": settings.app_version,
-        "environment": settings.environment,
-        "server_ip": settings.server_ip,
-        "domain": settings.domain,
         "endpoints": {
             "docs": "/api/docs",
             "properties": "/api/properties",

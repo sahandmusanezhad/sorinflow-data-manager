@@ -363,6 +363,16 @@ def test_api_config_no_longer_leaks_the_api_key(client):
     assert client.get("/api/config").status_code == 404
 
 
+def test_api_info_keeps_the_server_to_itself(client, monkeypatch):
+    """Anyone may ask it, and it answered with the server's own address: the
+    way around whatever stands in front of the site."""
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "server_ip", "203.0.113.10")
+    r = client.get("/api/info")
+    assert r.status_code == 200 and "203.0.113.10" not in r.text
+    assert set(r.json()) == {"name", "version", "endpoints"}
+
+
 # ── migration backfill ────────────────────────────────────────────────────────
 
 def test_backfill_preserves_existing_access():

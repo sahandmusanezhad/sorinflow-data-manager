@@ -47,8 +47,8 @@ the panel wins, so the owner can try another model at once.
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | How long a login lasts |
 | `API_KEY` | empty | An extra gate for calls without a login. Empty switches it off |
 | `CORS_ORIGINS` | empty | Other sites that may call the API from a browser, separated by commas. The panel, the portal and the landing page need none |
-| `DOMAIN` | `sorinflow.com` | Used in links inside e-mails |
-| `SERVER_IP` | empty | Shown on the monitoring screen, and to anyone who asks `/api/info` |
+| `DOMAIN` | `sorinflow.com` | Your address, without `https://`. Links in e-mails, in Telegram messages and in the setup of the forwarder phones lead there |
+| `SERVER_IP` | empty | Shown on the monitoring screen |
 | `DEBUG` | `false` | Reloads the code when the file is started directly with Python |
 | `APP_NAME` | `SorinFlow Divar Scraper` | The name `/api/info` answers with |
 | `APP_VERSION` | `1.0.0` | The version `/health` and `/api/info` answer with |
