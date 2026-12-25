@@ -1,0 +1,99 @@
+name: CI
+
+# Every push and every pull request is tested against a real PostgreSQL and a
+# real Redis. The deploy workflow calls this same file, so nothing can be
+# shipped that has not passed exactly these steps.
+on:
+  push:
+  # No branch filter: stacked pull requests target another branch rather than
+  # main, and those are the ones that most need testing before they are chained.
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # A real Postgres, not SQLite. The models are Postgres-specific —
+    # scraping_jobs.job_id is a postgresql UUID column — so a SQLite run either
+    # fails to build the schema or quietly exercises a different dialect than
+    # production. Redis is here for the same reason: verification codes and
+    # login throttling live in it, and a fake would not prove the client works.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sorinflow
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: sorinflow_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://sorinflow:ci-only-password@localhost:5432/sorinflow_test
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: ci-only-not-a-real-secret-0123456789
+      LOGS_PATH: /tmp
+      IMAGES_PATH: /tmp
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+
+      # requirements-dev.lock is compiled with hashes from requirements-dev.txt,
+      # which itself pulls requirements.txt plus the test-only packages — so this
+      # installs exactly the pinned closure a developer installs, not a
+      # hand-kept list that could drift from what the app needs.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements-dev.lock
+
+      - name: Run the test suite
+        run: pytest tests/ -q
+
+      # The Telegram relay Worker ships to Cloudflare by hand, not from here —
+      # which is exactly why its rules (key, bot allow-list, relay-specific
+      # errors) are checked on every push instead of on the day it is pasted.
+      - name: Test the Telegram relay Worker
+        working-directory: deploy/telegram-relay
+        run: node --test
+
+      # The suite above skips the tests that drop and rebuild tables. They run
+      # here, once it is finished with the database. This is the half SQLite can
+      # never cover: ALTER ... IF NOT EXISTS is a no-op there, so the DDL
+      # production runs would go untested.
+      - name: Verify the migrations against a live Postgres
+        env:
+          PG_TEST_URL: postgresql+asyncpg://sorinflow:ci-only-password@localhost:5432/sorinflow_test
+        run: pytest tests/ -q -m live_pg
