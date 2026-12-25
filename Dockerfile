@@ -11,12 +11,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
+# The base image is here for its Chromium. Its own Python is 3.10, which got its
+# last fixes in October 2026, and libraries like Pillow release none for it now.
+# uv checks what it downloads against the hashes it was built with.
+ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_COMPILE_BYTECODE=1
+ENV VIRTUAL_ENV=/opt/venv PATH=/opt/venv/bin:$PATH
+RUN pip install --no-cache-dir uv==0.14.0 && \
+    uv python install --no-bin 3.12.16 && \
+    uv venv --python 3.12.16 $VIRTUAL_ENV
+
 COPY requirements.lock .
 
 # requirements.lock pins numpy<2 itself (see requirements.txt), so no separate
 # numpy pre-install step is needed before it.
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir --require-hashes -r requirements.lock
+RUN uv pip install --no-cache --require-hashes -r requirements.lock
 
 COPY . .
 

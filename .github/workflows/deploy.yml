@@ -28,12 +28,9 @@ jobs:
   test:
     uses: ./.github/workflows/ci.yml
 
-  # ecdsa's PYSEC-2026-1325 (Minerva timing attack recovering the nonce from
-  # ECDSA P-256 signing) has no upstream fix — the maintainers consider
-  # side-channel attacks out of scope. python-jose pulls ecdsa in
-  # unconditionally, but app/auth/jwt.py signs and verifies every token with
-  # HS256 (HMAC), never calling into ecdsa's signing path, so it is ignored
-  # here instead of leaving the gate permanently red.
+  # Pillow's CVE-2026-137940 has no fixed version yet. It is a division in
+  # ImageMath, which nothing here calls, so it is ignored instead of leaving the
+  # gate permanently red. Take the exception out once there is a fix.
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -43,12 +40,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Audit locked dependencies for known vulnerabilities
         run: |
           pip install pip-audit==2.10.1
-          pip-audit --disable-pip --require-hashes -r requirements.lock --ignore-vuln PYSEC-2026-1325
+          pip-audit --disable-pip --require-hashes -r requirements.lock --ignore-vuln CVE-2026-137940
 
   # Build on a GitHub-hosted runner (plenty of RAM, outbound to ghcr works).
   build:

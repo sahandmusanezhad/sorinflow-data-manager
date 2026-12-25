@@ -61,14 +61,14 @@ a key.
 ## Run the tests
 
 The suite needs a real PostgreSQL and a real Redis, because the models use
-PostgreSQL types. The ones in the local stack will do. It also needs Python 3.11,
+PostgreSQL types. The ones in the local stack will do. It also needs Python 3.12,
 Node.js 18 or newer, Docker, GnuPG and `jq` on your machine: one test runs the panel's own
 JavaScript, another starts the real nginx, and another takes a full backup and restores it.
 
 Install the locked packages once:
 
 ```bash
-python3.11 -m venv .venv
+python3.12 -m venv .venv
 . .venv/bin/activate
 pip install --require-hashes -r requirements-dev.lock
 ```
@@ -202,17 +202,17 @@ rebuild both locks with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv pip compile requirements.txt --universal --generate-hashes \
-  --python-version 3.10 -o requirements.lock
+  --python-version 3.12 -o requirements.lock
 ```
 
 ```bash
 uv pip compile requirements-dev.txt --universal --generate-hashes \
-  --python-version 3.10 -o requirements-dev.lock
+  --python-version 3.12 -o requirements-dev.lock
 ```
 
-The version is 3.10 because the Playwright image runs Python 3.10. Playwright itself
-is pinned to the version of that image, and the browser's fingerprint is measured
-against it, so those two move together.
+The version is the Python that both Dockerfiles install and CI runs the tests on.
+Playwright is pinned to the version of the base image, and the browser's fingerprint is
+measured against it, so those two move together.
 
 ## Conventions
 

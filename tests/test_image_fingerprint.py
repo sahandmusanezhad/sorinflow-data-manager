@@ -48,6 +48,18 @@ def gradient(w=64, h=64, flip=False):
     return im
 
 
+def test_the_hash_has_not_changed_with_the_library():
+    """The hashes in the database were made by older versions of Pillow. One
+    that comes out differently matches none of them."""
+    import warnings
+    from PIL import Image
+    im = Image.new("RGB", (90, 80))
+    im.putdata([((x * 7 + y * 13) % 256, (x * y) % 256, (x * x + 3 * y) % 256) for y in range(80) for x in range(90)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")        # nothing that the next version takes away
+        assert fp.dhash(im) == 0x245966d9669966d9
+
+
 def blocks(seed=0, w=64, h=64):
     from PIL import Image
     im = Image.new("RGB", (w, h))

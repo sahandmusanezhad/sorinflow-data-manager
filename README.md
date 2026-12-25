@@ -10,7 +10,7 @@
 **From a raw classified ad to a signed contract, in one Persian real-estate workspace.**
 
 [![CI](https://github.com/sahandmusanezhad/sorinflow-data-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/sahandmusanezhad/sorinflow-data-manager/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-6366f1?style=flat-square&logo=python&logoColor=white)](docs/development.md)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-6366f1?style=flat-square&logo=python&logoColor=white)](docs/development.md)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async-6366f1?style=flat-square&logo=fastapi&logoColor=white)](docs/architecture.md)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-33%20tables-6366f1?style=flat-square&logo=postgresql&logoColor=white)](docs/architecture.md#data-model)
 [![Playwright](https://img.shields.io/badge/Playwright-collection-6366f1?style=flat-square&logo=playwright&logoColor=white)](docs/architecture.md#from-a-scrape-to-a-lead)

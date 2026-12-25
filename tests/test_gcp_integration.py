@@ -57,6 +57,29 @@ def test_client_reports_itself_unconfigured_rather_than_raising():
     assert gcp_client.enabled is False
 
 
+def test_what_google_gets_is_signed_with_the_accounts_own_key():
+    """Checked as Google does it: the signature against the public key, and the
+    header for which key that is."""
+    import base64
+    import json
+    from cryptography.hazmat.primitives import hashes, serialization as s
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+    from app.services.gcp.client import _signed_assertion
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()).decode()
+    account = {"client_email": "panel@example.com", "private_key": pem}
+
+    def read(part):
+        return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+    for named in ({"private_key_id": "k1"}, {}):
+        head, claims, signature = _signed_assertion({**account, **named}).split(".")
+        key.public_key().verify(read(signature), f"{head}.{claims}".encode(), padding.PKCS1v15(), hashes.SHA256())
+        assert json.loads(read(head))["alg"] == "RS256"
+        assert json.loads(read(head)).get("kid") == named.get("private_key_id")
+        assert json.loads(read(claims))["iss"] == "panel@example.com"
+
+
 # ── it fails soft ───────────────────────────────────────────────────────────
 
 def test_request_raises_the_typed_error_when_disabled():

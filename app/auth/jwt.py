@@ -2,7 +2,8 @@
 SorinFlow — JWT helpers + password hashing
 """
 from datetime import datetime, timedelta, timezone
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 import bcrypt as _bcrypt
 from app.config import get_settings
 
@@ -65,7 +66,10 @@ def access_claims(user) -> dict:
 
 def decode_token(token: str) -> dict:
     """Decode and validate JWT. Raises JWTError on failure."""
-    return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+    # `iat` is not checked: when a clock that ran ahead is set right, every
+    # token made meanwhile is from the future, and its owner would be locked out.
+    return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM],
+                      options={"verify_iat": False})
 
 
 def is_access_token(payload: dict) -> bool:

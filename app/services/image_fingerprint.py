@@ -63,7 +63,7 @@ def dhash(image, size: int = 8) -> int:
     from PIL import Image
 
     small = image.convert("L").resize((size + 1, size), Image.LANCZOS)
-    px = list(small.getdata())
+    px = small.tobytes()      # one byte a pixel, row by row
 
     bits = 0
     for row in range(size):

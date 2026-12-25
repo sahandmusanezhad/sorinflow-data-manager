@@ -250,6 +250,24 @@ class TestTheReadmeDoesNotLie:
         assert "scraping_logs" in _read("docs/architecture.md")
 
 
+def test_there_is_one_python_everywhere():
+    """The image had 3.10 while the tests ran on 3.11. So the tests said nothing
+    about the image, and a fixed Pillow, which left 3.10 behind, never got in."""
+    places = {
+        "Dockerfile": r"uv venv --python (\d+\.\d+)",
+        "Dockerfile.local": r"uv venv --python (\d+\.\d+)",
+        ".github/workflows/ci.yml": r'python-version: "([\d.]+)"',
+        ".github/workflows/deploy.yml": r'python-version: "([\d.]+)"',
+        "requirements.lock": r"--python-version ([\d.]+)",
+        "requirements-dev.lock": r"--python-version ([\d.]+)",
+        "docs/development.md": r"[Pp]ython(?:-version)? ?(3\.\d+)",
+        "README.md": r"badge/Python-([\d.]+)",
+        "README.fa.md": r"badge/Python-([\d.]+)",
+    }
+    found = {place: set(re.findall(pattern, _read(place))) for place, pattern in places.items()}
+    assert all(v == found["Dockerfile"] and len(v) == 1 for v in found.values()), found
+
+
 class TestEverySettingIsOnThePage:
     """docs/configuration.md is where a setting is looked up. A setting that is
     not there does not exist for the reader, and a wrong default is worse."""

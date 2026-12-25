@@ -9,13 +9,17 @@ uvicorn[standard]==0.53.0
 # Starlette parses the login form with this. Kept current for CVE-2024-53981
 # (unbounded multipart allocation) — it is on an unauthenticated path.
 python-multipart==0.0.32
-# Signs and validates every dashboard JWT. 3.3.0 carried CVE-2024-33663
-# (algorithm confusion) and CVE-2024-33664 (decode DoS).
-python-jose[cryptography]==3.5.0
+# Signs and validates every dashboard JWT, and signs for Google. It took over
+# from python-jose, whose CVE-2026-85394 nobody has fixed, and neither has
+# anybody the ecdsa that came with it (CVE-2024-23342).
+pyjwt==2.15.1
 # Password hashing. app/auth/jwt.py imports bcrypt directly; it used to arrive
 # only as a passlib[bcrypt] extra, so dropping the unused passlib would have
 # silently taken bcrypt with it and broken every login. Pinned in its own right.
 bcrypt==5.0.0
+# The same story: app/services/secret_box.py encrypts the keys saved in the
+# panel with it, and pyjwt needs it for RS256. It came as an extra of python-jose.
+cryptography==50.0.1
 
 # Database
 sqlalchemy[asyncio]==2.0.25
@@ -39,7 +43,7 @@ httpx==0.26.0
 socksio==1.0.0          # socks5:// proxies for the Telegram calls
 
 # Image Processing
-Pillow==12.3.0
+Pillow==13.0.0
 opencv-python==4.9.0.80
 
 # Numeric

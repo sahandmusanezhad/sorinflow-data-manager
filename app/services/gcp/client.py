@@ -157,10 +157,10 @@ class GCPClient:
 def _signed_assertion(creds: dict) -> str:
     """Build and sign the JWT the token endpoint trades for an access token.
 
-    RS256 with the service account's private key. python-jose is already a
+    RS256 with the service account's private key. pyjwt is already a
     dependency for the app's own tokens, so this needs nothing new.
     """
-    from jose import jwt as jose_jwt
+    import jwt
 
     email = creds.get("client_email")
     key = creds.get("private_key")
@@ -175,8 +175,8 @@ def _signed_assertion(creds: dict) -> str:
         "iat": now,
         "exp": now + 3600,
     }
-    return jose_jwt.encode(claims, key, algorithm="RS256",
-                           headers={"kid": creds.get("private_key_id")})
+    kid = creds.get("private_key_id")
+    return jwt.encode(claims, key, algorithm="RS256", headers={"kid": kid} if kid else None)
 
 
 gcp_client = GCPClient()

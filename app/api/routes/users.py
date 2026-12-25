@@ -28,7 +28,7 @@ import pyotp
 from app.database import get_db
 from app.models.user import User
 from app.auth.jwt import (
-    verify_password, get_password_hash, create_access_token, decode_token,
+    verify_password, get_password_hash, create_access_token, decode_token, JWTError,
     access_claims, DUMMY_PASSWORD_HASH,
     TOKEN_TOTP_PENDING,
     TOKEN_SMS_PENDING,
@@ -448,7 +448,6 @@ async def verify_totp_login(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    from jose import JWTError
     try:
         payload = decode_token(data.totp_session)
     except JWTError:
