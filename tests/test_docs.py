@@ -107,13 +107,13 @@ def _prose(text: str) -> str:
 def _anchors(page: Path) -> set:
     """The #anchors GitHub gives a page's headings: lower case, spaces become
     hyphens, and everything is dropped that is not a letter, a mark, a digit, a
-    connector or a hyphen. The Persian half-space goes too, so a link that
-    keeps it leads nowhere."""
+    connector or a hyphen. The Persian half-space stays, so a link without it
+    leads nowhere."""
     text = re.sub(r"^\s*(```|~~~).*?^\s*\1\s*$", "", page.read_text(encoding="utf-8"), flags=re.S | re.M)
     found, seen = set(re.findall(r'\bid="([^"]+)"', text)), {}
     for heading in re.findall(r"^#{1,6} +(.+?) *#* *$", text, re.M):
         heading = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", re.sub(r"<[^>]+>", "", heading))
-        slug = "".join(c for c in heading.lower() if c in " -"
+        slug = "".join(c for c in heading.lower() if c in " -\u200c"
                        or unicodedata.category(c)[0] in "LM"
                        or unicodedata.category(c) in ("Nd", "Nl", "Pc")).replace(" ", "-")
         n = seen.get(slug, 0)
