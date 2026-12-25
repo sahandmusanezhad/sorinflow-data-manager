@@ -278,8 +278,8 @@ class TestTheProxy:
 
     def test_the_crm_notifier_uses_the_same_proxy(self):
         src = Path("app/crm/notification.py").read_text(encoding="utf-8")
-        assert 'tg_request(token, "sendMessage", await resolve_route(), timeout=10' in src
-        assert "httpx.AsyncClient(" not in src[src.index("async def send_telegram"):src.index("def _sync_send_email")]
+        assert 'tg_request(cfg["token"], "sendMessage", route, timeout=10' in src
+        assert "httpx" not in src
 
     def test_the_panel_has_the_field_and_socks_is_installable(self):
         html = Path("frontend/index.html").read_text(encoding="utf-8")

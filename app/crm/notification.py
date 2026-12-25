@@ -1,17 +1,15 @@
 """
-SorinFlow CRM — Notification service
-Supports Telegram bot and SMTP email.
+SorinFlow CRM — the message about one listing, by Telegram and by e-mail.
+
+Two things ask for it: the «اطلاع‌رسانی» button on a lead, and every new
+listing of a scrape.
 """
-import asyncio
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 from loguru import logger
-import httpx
 
 from app.config import get_settings
 from app.models.property import Property
 from app.models.lead import Lead
+from app.services import email_service, email_templates
 
 settings = get_settings()
 
@@ -48,88 +46,61 @@ def _build_message(prop: Property, lead: Lead) -> str:
     return "\n".join(lines)
 
 
-async def send_telegram(prop: Property, lead: Lead) -> bool:
-    """Send a Telegram notification via Bot API."""
-    token = settings.telegram_bot_token
-    chat_id = settings.telegram_chat_id
+async def send_telegram(prop: Property, lead: Lead, db=None) -> bool:
+    """To the chats of the environment. With `db` the ones saved in the panel count too."""
+    from app.services.backup_service import chat_ids, resolve_route, resolve_telegram, tg_request
 
-    if not token or not chat_id:
+    cfg = await resolve_telegram(db)
+    if not cfg["token"] or not cfg["chat_id"]:
         logger.debug("Telegram not configured, skipping notification")
         return False
 
-    message = _build_message(prop, lead)
-
+    message, sent = _build_message(prop, lead), False
     try:
         # the same way out the backup uses: Telegram is blocked from this server
-        from app.services.backup_service import resolve_route, tg_request
-        resp, _ = await tg_request(token, "sendMessage", await resolve_route(), timeout=10, json={
-            "chat_id": chat_id,
-            "text": message,
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True,
-        })
-        if resp.status_code == 200:
-            logger.info(f"Telegram notification sent for lead #{lead.id}")
-            return True
-        logger.warning(f"Telegram API returned {resp.status_code}: {resp.text}")
-        return False
+        route = await resolve_route(db)
+        # several chats, or the @name of a channel
+        for chat in chat_ids(cfg["chat_id"]) or [cfg["chat_id"]]:
+            resp, _ = await tg_request(cfg["token"], "sendMessage", route, timeout=10, json={
+                "chat_id": chat,
+                "text": message,
+                "disable_web_page_preview": True,
+            })
+            if resp.status_code == 200:
+                logger.info(f"Telegram notification sent for lead #{lead.id}")
+                sent = True
+            else:
+                logger.warning(f"Telegram API returned {resp.status_code}: {resp.text}")
     except Exception as e:
         logger.error(f"Telegram notification failed for lead #{lead.id}: {e}")
-        return False
+    return sent
 
 
-def _sync_send_email(prop: Property, lead: Lead) -> bool:
-    host = settings.smtp_host
-    port = settings.smtp_port
-    user = settings.smtp_user
-    password = settings.smtp_password
-    recipient = settings.notification_email
-
-    if not all([host, user, password, recipient]):
+async def send_email(prop: Property, lead: Lead, db=None) -> bool:
+    """To NOTIFICATION_EMAIL, through the mail server of the environment or the panel."""
+    recipient = (settings.notification_email or "").strip()
+    if not recipient:
         logger.debug("Email not configured, skipping notification")
         return False
-
-    subject = f"آگهی جدید: {prop.title[:60]}"
-    body = _build_message(prop, lead).replace("\n", "<br>")
-    html = f"<div dir='rtl' style='font-family:Tahoma'>{body}</div>"
-
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = user
-    msg["To"] = recipient
-    msg.attach(MIMEText(html, "html", "utf-8"))
-
-    try:
-        with smtplib.SMTP(host, port, timeout=10) as server:
-            server.starttls()
-            server.login(user, password)
-            server.sendmail(user, recipient, msg.as_string())
-        logger.info(f"Email notification sent for lead #{lead.id}")
-        return True
-    except Exception as e:
-        logger.error(f"Email notification failed for lead #{lead.id}: {e}")
-        return False
+    subject, html, text = email_templates.notification(
+        f"آگهی جدید: {(prop.title or '')[:60]}", _build_message(prop, lead),
+        cta_label="دیدن آگهی", cta_url=prop.url or "")
+    return bool((await email_service.send(recipient, subject, html, text, db=db)).get("success"))
 
 
-async def send_email(prop: Property, lead: Lead) -> bool:
-    """Send an email notification via SMTP (runs in a thread to avoid blocking the event loop)."""
-    return await asyncio.to_thread(_sync_send_email, prop, lead)
+async def notify(prop: Property, lead: Lead, db, *, asked: bool) -> str:
+    """Send on every channel that is set up.
 
+    `asked`: somebody pressed the button, so the chats saved on the backup screen
+    count. Without it only the environment's do. Whoever gave the panel a chat
+    for the nightly file did not ask for a message with every listing of a scrape.
 
-async def notify(prop: Property, lead: Lead) -> str:
-    """Send notifications via all configured channels concurrently.
     Returns comma-separated names of channels that succeeded, or 'none'.
     """
-    telegram_ok, email_ok = await asyncio.gather(
-        send_telegram(prop, lead),
-        send_email(prop, lead),
-        return_exceptions=True,
-    )
-
     channels = []
-    if telegram_ok is True:
+    if await send_telegram(prop, lead, db if asked else None):
         channels.append("telegram")
-    if email_ok is True:
+    if await send_email(prop, lead, db):
         channels.append("email")
 
     return ",".join(channels) or "none"

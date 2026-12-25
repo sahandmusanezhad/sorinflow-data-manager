@@ -7,9 +7,8 @@ them. Templates live in app/services/email_templates.py.
 ## Why stdlib smtplib and not an async client
 
 `aiosmtplib` is not installed and this does not justify adding it. Sending is
-rare, bounded, and already has a working pattern in this repo:
-app/crm/notification.py runs smtplib inside `asyncio.to_thread`, which keeps
-the event loop free without a new dependency. Same approach here.
+rare and bounded, and smtplib inside `asyncio.to_thread` keeps the event loop
+free without a new dependency.
 
 ## Gmail
 

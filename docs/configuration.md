@@ -163,7 +163,7 @@ The nine that set the pace, from `SCRAPER_REVEAL_MIN_GAP_SECONDS` to
 | `SMTP_PORT` | `587` | Its port |
 | `SMTP_USER` | empty | The account |
 | `SMTP_PASSWORD` | empty | For Gmail an app password, not the account's own |
-| `NOTIFICATION_EMAIL` | empty | Gets a message for every new listing. This one needs the SMTP settings in the environment |
+| `NOTIFICATION_EMAIL` | empty | Gets a message for every new listing |
 
 ### Telegram
 

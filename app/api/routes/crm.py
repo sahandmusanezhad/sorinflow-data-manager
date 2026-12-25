@@ -999,7 +999,7 @@ async def notify_lead(lead_id: int, db: AsyncSession = Depends(get_db)):
     prop = prop_result.scalar_one_or_none()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
-    channel = await notify(prop, lead)
+    channel = await notify(prop, lead, db, asked=True)
     lead.notified = channel != "none"
     lead.notified_at = datetime.now() if lead.notified else lead.notified_at
     lead.notification_channel = channel

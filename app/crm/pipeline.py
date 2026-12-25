@@ -23,7 +23,7 @@ async def process_new_property(db: AsyncSession, prop: Property) -> None:
         if not lead:
             return
 
-        channel = await notifier.notify(prop, lead)
+        channel = await notifier.notify(prop, lead, db, asked=False)
 
         lead.notified = channel != "none"
         lead.notified_at = datetime.now() if lead.notified else None
