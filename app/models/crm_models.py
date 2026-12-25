@@ -753,7 +753,7 @@ class Binder(Base):
     deal_type = Column(String(20), default="")
     description = Column(String(300))
     sort_order = Column(Integer, default=0, index=True)
-    parent_id = Column(Integer, ForeignKey("crm_binders.id", ondelete="CASCADE"),
+    parent_id = Column(Integer, ForeignKey("crm_binders.id", name="fk_crm_binders_parent", ondelete="CASCADE"),
                        nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

@@ -97,10 +97,12 @@ async def init_db():
 
     # Whether this database existed before this boot decides what Alembic is
     # told below: a fresh one IS the models (stamp head); an established one
-    # is brought to the baseline by the steps below, then upgraded.
+    # is brought to the baseline by the steps below, then upgraded. Fresh means
+    # no table at all: on a new server init.sql has already made the oldest
+    # tables in their oldest shape, and only the revisions bring those up to date.
     async with engine.begin() as conn:
         await _guard(conn)
-        fresh = not await conn.run_sync(lambda c: inspect(c).has_table("users"))
+        fresh = not await conn.run_sync(lambda c: inspect(c).get_table_names())
         await conn.run_sync(Base.metadata.create_all)
 
     # Order still matters where one migration depends on another's columns;
@@ -183,9 +185,9 @@ async def _alembic_sync(fresh: bool) -> None:
     """Stamp or upgrade, on the app's own guarded connection.
 
     fresh database  → create_all just built the models' schema = head: stamp.
-    no version yet  → an established database from before Alembic: stamp the
-                      baseline the boot-time steps have brought it to, then
-                      upgrade to head.
+    no version yet  → an established database from before Alembic, or one that
+                      init.sql prepared: stamp the baseline the boot-time
+                      steps have brought it to, then upgrade to head.
     versioned       → upgrade to head (a no-op when nothing is newer).
     """
     from pathlib import Path

@@ -510,6 +510,7 @@ def test_the_placeholder_is_refused_only_where_it_would_seed(client, monkeypatch
     import secrets
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
     import app.database as db
     import app.main as m
 
@@ -522,14 +523,16 @@ def test_the_placeholder_is_refused_only_where_it_would_seed(client, monkeypatch
 
     asyncio.run(_schema("DROP SCHEMA IF EXISTS sf_no_users CASCADE", "CREATE SCHEMA sf_no_users"))
     monkeypatch.setattr(db, "engine", create_async_engine(
-        os.environ["DATABASE_URL"],
+        os.environ["DATABASE_URL"], poolclass=NullPool,      # each asyncio.run is a loop of its own
         connect_args={"server_settings": {"search_path": "sf_no_users"}}))
     monkeypatch.setattr(m.settings, "environment", "production")
     monkeypatch.setattr(m.settings, "secret_key", secrets.token_hex(32))
     try:
-        monkeypatch.setattr(m.settings, "super_admin_password", "CHANGE_ME")
-        with pytest.raises(RuntimeError, match="SUPER_ADMIN_PASSWORD"):
-            asyncio.run(m._refuse_default_secrets())
+        # an empty line in .env counts as unset, or the owner's password is ""
+        for unset in ("CHANGE_ME", ""):
+            monkeypatch.setattr(m.settings, "super_admin_password", unset)
+            with pytest.raises(RuntimeError, match="SUPER_ADMIN_PASSWORD"):
+                asyncio.run(m._refuse_default_secrets())
         monkeypatch.setattr(m.settings, "super_admin_password", "set-for-real-1234")
         asyncio.run(m._refuse_default_secrets())
         # and outside production the placeholder and the default key still boot

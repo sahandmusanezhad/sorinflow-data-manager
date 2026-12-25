@@ -167,7 +167,7 @@ class Property(Base):
     owner_phone = Column(String(20), nullable=True, index=True)
 
     # ── Filing (کمد و زونکن) ──
-    binder_id = Column(Integer, ForeignKey("crm_binders.id", ondelete="SET NULL"),
+    binder_id = Column(Integer, ForeignKey("crm_binders.id", name="fk_properties_binder", ondelete="SET NULL"),
                        nullable=True, index=True)
     is_pinned = Column(Boolean, default=False, index=True)     # سنجاق
     is_archived = Column(Boolean, default=False, index=True)   # بایگانی

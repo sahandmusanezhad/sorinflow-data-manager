@@ -176,9 +176,10 @@ async def _refuse_default_secrets() -> None:
     if key in _PUBLISHED_SECRET_KEYS or len(key) < 32:
         why.append("SECRET_KEY is a published default or shorter than 32 characters, "
                    "so anyone could sign a root token")
-    if settings.super_admin_password == "CHANGE_ME" and await _users_table_empty():
+    # empty as well: `SUPER_ADMIN_PASSWORD=` in .env would make the owner's password ""
+    if settings.super_admin_password in ("", "CHANGE_ME") and await _users_table_empty():
         why.append("SUPER_ADMIN_PASSWORD is unset and the users table is empty, so the "
-                   "first account would be created with the published placeholder")
+                   "first account would be created with a password anyone can guess")
     if why:
         for reason in why:
             logger.critical(f"Refusing to start in production: {reason}")

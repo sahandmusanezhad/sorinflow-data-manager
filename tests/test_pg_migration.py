@@ -408,6 +408,78 @@ def test_alembic_stamps_at_boot_and_models_match_the_schema():
     assert established == [head]
 
 
+def _on_a_new_server(sql, question):
+    """The application's first start, and one question to the database after it.
+
+    `sql` is what ran before. In a database of its own, because the boot-time
+    steps look a column up by the names of the table and the column alone."""
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+    import app.database as db
+
+    saved_engine, saved_maker = db.engine, db.async_session_maker
+    db.engine = create_async_engine(make_url(PG_URL).set(database="sf_new_server"))
+    db.async_session_maker = async_sessionmaker(
+        db.engine, expire_on_commit=False, autocommit=False, autoflush=False)
+
+    async def _server(*statements):
+        eng = create_async_engine(PG_URL, isolation_level="AUTOCOMMIT")
+        async with eng.connect() as c:
+            for s in statements:
+                await c.execute(text(s))
+        await eng.dispose()
+
+    async def _go():
+        drop = "DROP DATABASE IF EXISTS sf_new_server"
+        await _server(drop, "CREATE DATABASE sf_new_server")
+        try:
+            async with db.engine.begin() as c:
+                await (await c.get_raw_connection()).driver_connection.execute(sql)
+            await db.init_db()
+            async with db.engine.begin() as c:
+                return {tuple(r) for r in (await c.execute(text(question))).all()}
+        finally:
+            await db.engine.dispose()
+            await _server(drop)
+
+    try:
+        return _run(_go())
+    finally:
+        db.engine, db.async_session_maker = saved_engine, saved_maker
+
+
+@pytest.mark.parametrize("source", ["init.sql", "k8s/02b-postgres-init-configmap.yaml"])
+def test_a_database_prepared_by_init_sql_gets_every_column(source):
+    """Compose and k3s run this SQL before the application's first start. It
+    creates the oldest tables in their oldest shape. The boot saw no users
+    table, took the database for a brand-new one and stamped it at head, so no
+    revision after the baseline ever ran: on every new server the list of
+    listings answered 500."""
+    import yaml
+    import app.database as db
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, source), encoding="utf-8") as f:
+        sql = f.read()
+    if source.endswith(".yaml"):
+        sql = "\n".join(yaml.safe_load(sql)["data"].values())
+
+    built = _on_a_new_server(sql, "SELECT table_name, column_name FROM information_schema.columns "
+                                  "WHERE table_schema = 'public'")
+    expected = {(t.name, c.name) for t in db.Base.metadata.tables.values() for c in t.columns}
+    assert expected - built == set()
+
+
+def test_a_new_database_has_every_foreign_key_once():
+    """The models made one for a listing's binder and the boot-time step made
+    another under its own name, so every write was checked twice."""
+    assert _on_a_new_server("SELECT 1", """
+        SELECT conrelid::regclass::text, array_agg(conname::text ORDER BY conname)::text
+        FROM pg_constraint WHERE contype = 'f'
+        GROUP BY conrelid, conkey, confrelid HAVING count(*) > 1""") == set()
+
+
 def test_a_second_0009_that_added_cookies_enabled_does_not_strand_is_enabled():
     """Local main once held an unpushed revision «0009» that added
     cookies.enabled; sorinflow-v2's 0009 adds cookies.is_enabled. Had the
