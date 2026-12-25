@@ -10,6 +10,7 @@ empty days and turns a quiet fortnight into a climb.
 The rule under test throughout: where the data cannot answer, the answer is
 None — never a zero dressed up as a measurement.
 """
+import asyncio
 import os
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -37,16 +38,25 @@ class Row:
 # ── funnel ──────────────────────────────────────────────────────────────────
 
 class TestFunnel:
+    def test_the_stages_are_the_ones_a_lead_can_have(self):
+        """They were guesses: «won», «lost», «negotiating». The panel writes none
+        of those, so a visit or a closed lead was drawn as an unknown status,
+        under its English name."""
+        from app.api.routes.crm import VALID_LEAD_STATUSES
+        f = ins.funnel({s: 1 for s in VALID_LEAD_STATUSES})
+        assert {s["key"] for s in f} == VALID_LEAD_STATUSES
+        assert not [s for s in f if s.get("unexpected") or s["label"] == s["key"]]
+
     def test_stages_come_out_in_pipeline_order(self):
-        f = ins.funnel({"won": 1, "new": 9, "contacted": 4})
-        assert [s["key"] for s in f[:6]] == [
-            "new", "contacted", "qualified", "negotiating", "won", "lost"]
+        f = ins.funnel({"closed": 1, "new": 9, "contacted": 4})
+        assert [s["key"] for s in f] == [
+            "new", "contacted", "visit", "contract_meeting", "qualified", "closed", "rented", "rejected"]
 
     def test_a_missing_stage_is_zero_not_absent(self):
         """A funnel with a stage silently dropped is not a funnel."""
         f = ins.funnel({"new": 3})
-        assert {s["key"] for s in f} >= {"contacted", "qualified", "won", "lost"}
-        assert next(s for s in f if s["key"] == "won")["count"] == 0
+        assert {s["key"] for s in f} >= {"contacted", "qualified", "closed", "rejected"}
+        assert next(s for s in f if s["key"] == "closed")["count"] == 0
 
     def test_an_unknown_status_is_surfaced_not_swallowed(self):
         """Lead.status is a free VARCHAR. A value nobody remembers creating is
@@ -97,8 +107,15 @@ class TestStalledLeads:
     def test_a_finished_lead_is_not_stalled(self):
         """A lead that closed a year ago is finished, not neglected, and
         counting it would bury the ones that need a call."""
-        rows = [Row(id=1, status="won", updated_at=self.NOW - timedelta(days=400))]
+        rows = [Row(id=n, status=s, updated_at=self.NOW - timedelta(days=400))
+                for n, s in enumerate(("closed", "rented", "rejected"))]
         assert ins.stalled_leads(rows, now=self.NOW) == []
+
+    @pytest.mark.parametrize("status", ["visit", "contract_meeting"])
+    def test_a_lead_can_go_cold_after_a_visit(self, status):
+        """The two steps closest to a contract never counted as stalled."""
+        rows = [Row(id=1, status=status, updated_at=self.NOW - timedelta(days=9))]
+        assert [r["id"] for r in ins.stalled_leads(rows, now=self.NOW)] == [1]
 
     def test_an_open_lead_past_the_threshold_is_stalled(self):
         rows = [Row(id=1, status="new", updated_at=self.NOW - timedelta(days=9))]
@@ -317,3 +334,76 @@ class TestTheEndpointIsWiredUp:
         from app.api.routes import crm
         src = inspect.getsource(crm.crm_insights)
         assert ".limit(" in src
+
+
+# ── through the real app (Postgres) ──────────────────────────────────────────
+
+@pytest.fixture(scope="module")
+def client():
+    import fakeredis.aioredis
+    import app.database as db
+    from app.config import get_settings
+    if not str(db.engine.url).startswith("postgresql"):
+        pytest.skip("needs Postgres — see test_auth_roles.py", allow_module_level=True)
+    cfg = get_settings()
+    saved = (cfg.environment, cfg.api_key, cfg.cookies_path, cfg.scrape_scheduler)
+    cfg.environment, cfg.api_key = "test", ""
+    cfg.cookies_path = "/tmp/sorinflow-test-cookies"
+    cfg.scrape_scheduler = False
+    fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+
+    async def _get_redis():
+        return fake
+    db.get_redis = _get_redis
+    import app.services.verification as v
+    v.get_redis = _get_redis
+    from fastapi.testclient import TestClient
+    import app.main as m
+    with TestClient(m.app) as c:
+        yield c
+    (cfg.environment, cfg.api_key, cfg.cookies_path, cfg.scrape_scheduler) = saved
+
+
+def _seed(leads):
+    """A manager and a few leads, each on its own property. Returns their ids."""
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+    from app.auth.jwt import get_password_hash
+    from app.models.lead import Lead
+    from app.models.property import Property
+    from app.models.user import User
+
+    async def _go():
+        eng = create_async_engine(os.environ["DATABASE_URL"])
+        ids = []
+        try:
+            async with async_sessionmaker(eng, expire_on_commit=False)() as s:
+                s.add(User(username="ins_mina", full_name="مینا رضایی", role="admin", permissions=["crm"],
+                           hashed_password=get_password_hash("pw123456"), is_active=True))
+                for n, kw in enumerate(leads):
+                    p = Property(title="آپارتمان", tag_number=f"ins-{n}", divar_id=f"ins-{n}",
+                                 url=f"https://divar.ir/v/ins-{n}")
+                    s.add(p)
+                    await s.flush()
+                    lead = Lead(property_id=p.id, phone_number="09140000001", property_title=p.title, **kw)
+                    s.add(lead)
+                    await s.flush()
+                    ids.append(lead.id)
+                await s.commit()
+        finally:
+            await eng.dispose()
+        return ids
+    return asyncio.run(_go())
+
+
+class TestThroughTheApp:
+
+    def test_a_closed_lead_counts_as_won(self, client):
+        """The rate looked for «won» and stood at 0٪ whatever the office sold."""
+        closed, visit = _seed([{"status": "closed"},
+                               {"status": "visit", "updated_at": datetime(2020, 1, 1, tzinfo=timezone.utc)}])
+        r = client.post("/api/users/token", data={"username": "ins_mina", "password": "pw123456"})
+        d = client.get("/api/crm/insights", headers={"Authorization": f"Bearer {r.json()['access_token']}"}).json()
+        sold = next(s["count"] for s in d["funnel"] if s["key"] == "closed")
+        assert sold >= 1 and d["totals"]["conversion_rate"] == round(sold / d["totals"]["leads"] * 100, 1)
+        stalled = [lead["id"] for lead in d["stalled"]["items"]]
+        assert visit in stalled and closed not in stalled

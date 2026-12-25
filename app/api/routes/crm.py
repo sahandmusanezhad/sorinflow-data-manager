@@ -2982,7 +2982,7 @@ async def crm_insights(
             and_(Lead.phone_number.isnot(None), Lead.phone_number != "")
         ))).scalar() or 0
 
-    won = status_counts.get("won", 0)
+    won = status_counts.get(ins.WON_STAGE, 0)
     return {
         "generated_at": datetime.now().isoformat(),
         "window_days": days,

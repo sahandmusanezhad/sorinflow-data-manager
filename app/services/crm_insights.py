@@ -18,26 +18,32 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 # ── The funnel ──────────────────────────────────────────────────────────────
 #
-# Lead.status has no enum behind it — it is a free VARCHAR, and the panel has
-# written at least "new", "contacted" and "qualified" into it. So the stages
-# are a mapping, not a schema, and anything unrecognised is surfaced under its
-# own name rather than dropped. A lead in a status nobody remembers creating
-# is exactly the kind of thing this page exists to show.
+# These are the statuses the panel can set (VALID_LEAD_STATUSES in
+# app/api/routes/crm.py), in its own order. Lead.status has no enum behind it —
+# it is a free VARCHAR. So the stages are a mapping, not a schema, and anything
+# unrecognised is surfaced under its own name rather than dropped. A lead in a
+# status nobody remembers creating is exactly the kind of thing this page
+# exists to show.
 FUNNEL_STAGES: List[tuple] = [
     ("new",        "جدید"),
     ("contacted",  "تماس گرفته‌شده"),
+    ("visit",      "بازدید از فایل"),
+    ("contract_meeting", "نشست و تنظیم قرارداد"),
     ("qualified",  "واجد شرایط"),
-    ("negotiating", "در حال مذاکره"),
-    ("won",        "موفق"),
-    ("lost",       "از دست رفته"),
+    ("closed",     "بسته شده"),
+    ("rented",     "اجاره شده"),
+    ("rejected",   "رد شده"),
 ]
 _STAGE_LABELS = dict(FUNNEL_STAGES)
 
-# A lead sitting in one of these has not been worked yet. Used for the
-# «stalled» count — a lead that reached «won» or «lost» a year ago is
+# The one that counts as a sale, here and on the CRM page.
+WON_STAGE = "closed"
+
+# A lead sitting in one of these still needs somebody. Used for the
+# «stalled» count — a lead that was closed or rejected a year ago is
 # finished, not neglected, and counting it as stale would bury the ones that
 # actually need a call.
-OPEN_STAGES = ("new", "contacted", "qualified", "negotiating")
+OPEN_STAGES = ("new", "contacted", "visit", "contract_meeting", "qualified")
 
 STALE_AFTER_DAYS = 7
 
