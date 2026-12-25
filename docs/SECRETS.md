@@ -56,8 +56,11 @@ KAVENEGAR_API_KEY=
 **Step 2 — read it in `app/config.py`:**
 
 ```python
-kavenegar_api_key: str = Field(default="", env="KAVENEGAR_API_KEY")
+kavenegar_api_key: str = ""
 ```
+
+The name of the field is the name of the variable, in small letters. The `env="…"` on the
+older lines of that file does nothing: Pydantic 2 stopped reading it.
 
 Default to empty, never to a working value. A blank key should make the feature
 refuse to run and say so; a real-looking default makes a broken deploy look

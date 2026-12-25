@@ -2,9 +2,17 @@
 SorinFlow Divar Scraper - Application Configuration
 """
 from pydantic_settings import BaseSettings
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from typing import Optional, List
 from functools import lru_cache
+
+
+def _pace(default, env: str, older: str):
+    """A setting with a name of its own in the environment. Field(env="…") does
+    not do that: Pydantic Settings reads the field's name and nothing else. For
+    a while that was the only name these had, so it goes on working."""
+    return Field(default=default, validation_alias=AliasChoices(env, older))
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables"""
@@ -86,7 +94,7 @@ class Settings(BaseSettings):
     # not rested: a cold account's first challenge is a one-time verification,
     # after which it is trusted on its device. A heavy one being challenged is
     # Divar saying «not this one, not today».
-    rest_after_reveals: int = Field(default=50, env="SCRAPER_REST_AFTER_REVEALS")
+    rest_after_reveals: int = _pace(50, "SCRAPER_REST_AFTER_REVEALS", "rest_after_reveals")
 
     # Least time between two contact reveals, in seconds.
     #
@@ -96,13 +104,13 @@ class Settings(BaseSettings):
     # about five reveals a minute; raising it trades speed for fewer code
     # challenges, and 0 restores the old behaviour of revealing as fast as the
     # listings arrive.
-    reveal_min_gap_seconds: float = Field(default=12.0, env="SCRAPER_REVEAL_MIN_GAP_SECONDS")
+    reveal_min_gap_seconds: float = _pace(12.0, "SCRAPER_REVEAL_MIN_GAP_SECONDS", "reveal_min_gap_seconds")
 
     # How long to wait after Divar challenges an account before revealing
     # again. A challenge is Divar saying «slow down» in the only words it has;
     # carrying on at the same pace on the next account is how one challenge
     # becomes five.
-    challenge_cooldown_seconds: float = Field(default=45.0, env="SCRAPER_CHALLENGE_COOLDOWN_SECONDS")
+    challenge_cooldown_seconds: float = _pace(45.0, "SCRAPER_CHALLENGE_COOLDOWN_SECONDS", "challenge_cooldown_seconds")
 
     # How long a person spends on an ad before asking for the number.
     #
@@ -110,22 +118,22 @@ class Settings(BaseSettings):
     # milliseconds later, which is what the scraper did. The dwell scales
     # with how much there is to read — a two-line ad and a two-paragraph one
     # are not read in the same time — between these two bounds, in seconds.
-    reveal_dwell_min_seconds: float = Field(default=4.0, env="SCRAPER_REVEAL_DWELL_MIN")
-    reveal_dwell_max_seconds: float = Field(default=22.0, env="SCRAPER_REVEAL_DWELL_MAX")
+    reveal_dwell_min_seconds: float = _pace(4.0, "SCRAPER_REVEAL_DWELL_MIN", "reveal_dwell_min_seconds")
+    reveal_dwell_max_seconds: float = _pace(22.0, "SCRAPER_REVEAL_DWELL_MAX", "reveal_dwell_max_seconds")
 
     # A person does not reveal forty numbers in a row without looking up.
     # Roughly every this-many reveals the run takes a longer break, of about
     # this many seconds; both are means, not exact, so the rhythm has no
     # period to detect. 0 for either turns the breaks off.
-    reveal_break_every: int = Field(default=12, env="SCRAPER_REVEAL_BREAK_EVERY")
-    reveal_break_seconds: float = Field(default=90.0, env="SCRAPER_REVEAL_BREAK_SECONDS")
+    reveal_break_every: int = _pace(12, "SCRAPER_REVEAL_BREAK_EVERY", "reveal_break_every")
+    reveal_break_seconds: float = _pace(90.0, "SCRAPER_REVEAL_BREAK_SECONDS", "reveal_break_seconds")
 
     # The goal, as a number the finish line can be held against: at most one
     # code challenge per this many reveals. Nothing enforces it; the run
     # reports its own ratio so the pacing above can be tuned toward it.
-    challenge_goal_reveals: int = Field(default=100, env="SCRAPER_CHALLENGE_GOAL_REVEALS")
+    challenge_goal_reveals: int = _pace(100, "SCRAPER_CHALLENGE_GOAL_REVEALS", "challenge_goal_reveals")
 
-    rest_hours: float = Field(default=24.0, env="SCRAPER_REST_HOURS")
+    rest_hours: float = _pace(24.0, "SCRAPER_REST_HOURS", "rest_hours")
     # How often to ask Divar whether each stored session still works. Costs one
     # outbound request per account per interval. 0 disables it, leaving the
     # manual button as the only real check.

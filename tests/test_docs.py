@@ -282,7 +282,7 @@ class TestEverySettingIsOnThePage:
         from app.config import Settings
         out = {}
         for name, field in Settings.model_fields.items():
-            key, v = name.upper(), field.default
+            key, v = (field.validation_alias.choices[0] if field.validation_alias else name.upper()), field.default
             v = float(v) if field.annotation is float else v
             if key in self.NEVER_A_DEFAULT:
                 out[key] = "none that works"

@@ -50,6 +50,34 @@ class TestSettings:
         s = Settings()
         assert s.debug is True
 
+    def test_no_setting_is_announced_under_a_name_nothing_reads(self):
+        """Pydantic Settings ignores Field(env="…") and reads the field's own
+        name. Where the two differ, the announced one does nothing."""
+        from app.config import Settings
+        said = {name: (field.json_schema_extra or {}).get("env") for name, field in Settings.model_fields.items()}
+        assert {name: env for name, env in said.items() if env and env.lower() != name} == {}
+
+    @pytest.mark.parametrize("env,field", [
+        ("SCRAPER_REST_AFTER_REVEALS", "rest_after_reveals"),
+        ("SCRAPER_REST_HOURS", "rest_hours"),
+        ("SCRAPER_REVEAL_MIN_GAP_SECONDS", "reveal_min_gap_seconds"),
+        ("SCRAPER_REVEAL_DWELL_MIN", "reveal_dwell_min_seconds"),
+        ("SCRAPER_REVEAL_DWELL_MAX", "reveal_dwell_max_seconds"),
+        ("SCRAPER_REVEAL_BREAK_EVERY", "reveal_break_every"),
+        ("SCRAPER_REVEAL_BREAK_SECONDS", "reveal_break_seconds"),
+        ("SCRAPER_CHALLENGE_COOLDOWN_SECONDS", "challenge_cooldown_seconds"),
+        ("SCRAPER_CHALLENGE_GOAL_REVEALS", "challenge_goal_reveals"),
+    ])
+    def test_the_pace_of_a_run_answers_to_its_name(self, env, field, monkeypatch):
+        """These nine are what somebody reaches for after a ban. They were
+        announced as SCRAPER_… and only listened to the name without it, which
+        has to go on working where it is in use."""
+        from app.config import Settings
+        monkeypatch.setenv(field.upper(), "7")
+        assert getattr(Settings(), field) == 7
+        monkeypatch.setenv(env, "8")
+        assert getattr(Settings(), field) == 8
+
     def test_get_settings_returns_settings_instance(self):
         from app.config import get_settings, Settings
         s = get_settings()

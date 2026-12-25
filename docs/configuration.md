@@ -83,24 +83,23 @@ safe direction.
 | `SCRAPER_HEADLESS` | `true` | Runs the browser without a window |
 | `SCRAPER_DELAY_MIN` | `2.0` | The shortest pause between two pages, in seconds |
 | `SCRAPER_DELAY_MAX` | `5.0` | The longest one |
-| `REVEAL_MIN_GAP_SECONDS` | `12.0` | The least time between two requests for a phone number |
-| `REVEAL_DWELL_MIN_SECONDS` | `4.0` | The shortest time on an ad before its number is asked for |
-| `REVEAL_DWELL_MAX_SECONDS` | `22.0` | The longest one. It grows with the length of the ad |
-| `REVEAL_BREAK_EVERY` | `12` | A longer break after about this many numbers. `0` switches it off |
-| `REVEAL_BREAK_SECONDS` | `90.0` | How long that break is, roughly |
-| `CHALLENGE_COOLDOWN_SECONDS` | `45.0` | The pause after Divar asks for a code |
+| `SCRAPER_REVEAL_MIN_GAP_SECONDS` | `12.0` | The least time between two requests for a phone number |
+| `SCRAPER_REVEAL_DWELL_MIN` | `4.0` | The shortest time on an ad before its number is asked for |
+| `SCRAPER_REVEAL_DWELL_MAX` | `22.0` | The longest one. It grows with the length of the ad |
+| `SCRAPER_REVEAL_BREAK_EVERY` | `12` | A longer break after about this many numbers. `0` switches it off |
+| `SCRAPER_REVEAL_BREAK_SECONDS` | `90.0` | How long that break is, roughly |
+| `SCRAPER_CHALLENGE_COOLDOWN_SECONDS` | `45.0` | The pause after Divar asks for a code |
 | `COOKIE_ROTATE_EVERY` | `100` | Listings per account before the run moves to the owner's next one. `0` never does |
-| `REST_AFTER_REVEALS` | `50` | An account that was asked for a code after this many numbers rests |
-| `REST_HOURS` | `24.0` | For how long |
-| `CHALLENGE_GOAL_REVEALS` | `100` | The target a finished run compares itself with |
+| `SCRAPER_REST_AFTER_REVEALS` | `50` | An account that was asked for a code after this many numbers rests |
+| `SCRAPER_REST_HOURS` | `24.0` | For how long |
+| `SCRAPER_CHALLENGE_GOAL_REVEALS` | `100` | The target a finished run compares itself with |
 | `DIVAR_SESSION_CHECK_MINUTES` | `10` | How often the saved sessions are checked. `0` switches it off |
 | `DIVAR_LOGIN_URL` | `https://divar.ir/my-divar/my-posts` | The page where the browser signs in to Divar |
 | `DIVAR_PHONE_NUMBER` | empty | A fallback account for a run that belongs to nobody. Leave it empty in an office with several people |
 
-> [!NOTE]
-> Nine of these names differ from the `env="SCRAPER_…"` hints in `config.py`. The
-> installed version of Pydantic Settings ignores the hint and uses the field's own
-> name, which is the one in this table.
+The nine that set the pace, from `SCRAPER_REVEAL_MIN_GAP_SECONDS` to
+`SCRAPER_CHALLENGE_GOAL_REVEALS`, also answer to the name of their field in
+[`config.py`](../app/config.py), such as `REST_HOURS`. That was their only name for a while.
 
 ### Codes from Divar
 
