@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 import hmac
+import re
 import time
 import uuid
 from html import escape as html_escape
@@ -1009,6 +1010,15 @@ async def maintenance_access(key: str = ""):
     return response
 
 
+_PUSH_SCRIPT = re.compile(r'<script src="https://cdn\.kavenegar\.com/[^>]*></script>\n')
+
+
+def _with_push(html: str) -> str:
+    """A public page with this office's web push, or without any."""
+    app_id = settings.kavenegar_push_app_id.strip()
+    return html.replace("KAVENEGAR_PUSH_APP_ID", app_id) if app_id else _PUSH_SCRIPT.sub("", html)
+
+
 @app.get("/", response_class=HTMLResponse)
 async def root():
     """Serve the marketing landing page (cached; re-read only when the file changes)"""
@@ -1019,7 +1029,7 @@ async def root():
             _landing_cache["html"] = landing.read_text(encoding="utf-8")
             _landing_cache["mtime"] = mtime
         return HTMLResponse(
-            _landing_cache["html"],
+            _with_push(_landing_cache["html"]),
             headers={"Cache-Control": "public, max-age=300"},
         )
     return HTMLResponse('<meta http-equiv="refresh" content="0; url=/dashboard" />')
@@ -1123,7 +1133,7 @@ async def portal_page():
         return HTMLResponse('<meta http-equiv="refresh" content="0; url=/dashboard" />')
     page = Path("frontend/portal.html")
     if page.exists():
-        return HTMLResponse(page.read_text(encoding="utf-8"),
+        return HTMLResponse(_with_push(page.read_text(encoding="utf-8")),
                             headers={"Cache-Control": "no-cache, must-revalidate"})
     return HTMLResponse("portal not found", status_code=404)
 

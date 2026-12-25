@@ -177,6 +177,11 @@ spec:
             # hard route.
             - name: AUTH_SMS_PROVIDER
               value: "kavenegar"
+            # Web push on the public pages. Not a secret: every visitor's
+            # browser gets it. It is the app at Kavenegar that visitors are
+            # signed up with, so another office puts its own here, or "".
+            - name: KAVENEGAR_PUSH_APP_ID
+              value: "85f66023-2ddd-4874-b4a8-4a771313d239"
             - name: ENVIRONMENT
               value: "production"
             # The node's own address, from Kubernetes. It was a hard-coded

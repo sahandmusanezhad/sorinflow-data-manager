@@ -152,6 +152,7 @@ The nine that set the pace, from `SCRAPER_REVEAL_MIN_GAP_SECONDS` to
 | `KAVENEGAR_API_KEY` | empty | The main provider. Also in the panel |
 | `KAVENEGAR_SENDER` | empty | The sending line. Also in the panel |
 | `KAVENEGAR_OTP_TEMPLATE` | empty | The approved template for codes. Without it a code goes as a plain SMS |
+| `KAVENEGAR_PUSH_APP_ID` | empty | Browser notifications for visitors of the landing page and the portal, through your app at Kavenegar. Empty leaves its script out |
 | `MELIPAYAMAK_API_KEY` | empty | The second provider |
 | `MELIPAYAMAK_FROM` | empty | Its sending line |
 

@@ -227,6 +227,11 @@ class Settings(BaseSettings):
     # sender line needed, and they reach numbers opted out of advertising.
     kavenegar_otp_template: str = Field(default="", env="KAVENEGAR_OTP_TEMPLATE")
 
+    # Kavenegar web push on the landing page and the portal. The app id is public
+    # — every visitor's browser gets it — and it belongs to one account: whoever
+    # allows notifications is signed up there. Empty = no push, no script.
+    kavenegar_push_app_id: str = Field(default="", env="KAVENEGAR_PUSH_APP_ID")
+
     # SMS — Melipayamak
     melipayamak_api_key: str = Field(default="", env="MELIPAYAMAK_API_KEY")
     melipayamak_from: str = Field(default="", env="MELIPAYAMAK_FROM")

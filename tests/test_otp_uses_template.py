@@ -153,6 +153,24 @@ class TestTheServiceWorkerIsReachable:
         assert "cdn.kavenegar.com" not in panel, \
             "the admin panel should not load a third-party script into an authenticated session"
 
+    @pytest.mark.parametrize("address", ["/", "/portal"])
+    def test_visitors_are_signed_up_with_this_office_or_with_nobody(self, address, monkeypatch):
+        """The app id of the first office was written into both pages. On every
+        other installation a visitor who allowed notifications was signed up
+        there, by a script from a third party."""
+        from fastapi.testclient import TestClient
+        import app.main as m
+        monkeypatch.setattr(m.settings, "public_auth_enabled", True)
+        site = TestClient(m.app)      # no lifespan: startup wants Postgres
+        page = site.get(address).text
+        assert "سورین" in page and "cdn.kavenegar.com" not in page
+        monkeypatch.setattr(m.settings, "kavenegar_push_app_id", "0000-of-this-office")
+        assert 'src="https://cdn.kavenegar.com/sdk/page.js?appId=0000-of-this-office"' in site.get(address).text
+
+    def test_the_live_site_keeps_its_own(self):
+        env = open("k8s/04-backend.yaml", encoding="utf-8").read()
+        assert re.search(r'name: KAVENEGAR_PUSH_APP_ID\s+value: "[0-9a-f-]{36}"', env)
+
 
 class TestTheTestButtonTestsTheConfiguredRoute:
     """It always used plain send, which needs a sender line that can address
