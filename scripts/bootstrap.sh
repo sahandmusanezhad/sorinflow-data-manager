@@ -41,7 +41,19 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 grep -q 'KUBECONFIG=/etc/rancher/k3s' /root/.bashrc || \
   echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' >> /root/.bashrc
 
-echo "==== [4/4] Wait for node Ready ===="
+echo "==== [4/4] Wait for node Ready, and for Traefik ===="
+# k3s answers before its node has signed up, and kubectl wait gives up at once
+# when there is nothing to wait for.
+for _ in $(seq 1 60); do
+  kubectl get nodes --no-headers 2>/dev/null | grep -q . && break
+  sleep 2
+done
 kubectl wait --for=condition=Ready node --all --timeout=180s
+# Traefik arrives a little later, and k8s/05-ingress.yaml needs a type it brings.
+for _ in $(seq 1 60); do
+  kubectl get crd middlewares.traefik.io >/dev/null 2>&1 && break
+  sleep 5
+done
+kubectl wait --for=condition=Established crd/middlewares.traefik.io --timeout=30s
 kubectl get nodes -o wide
 echo "BOOTSTRAP_OK"

@@ -6,30 +6,38 @@ Usage:
 
 On first run it installs the local SSH public key into the server's
 authorized_keys so subsequent runs can use key-based auth (no password).
-Then it runs the standard local-registry deploy and streams output.
+Then it builds the image of origin/main on the server, loads it into k3s, rolls
+it out and streams the output. The server needs Docker for the build.
 """
 import os
+import shlex
 import sys
 from pathlib import Path
 
 import paramiko
 
 HOST = os.environ.get("SORIN_HOST", "")  # no default: never somebody else's server
-USER = os.environ.get("SORIN_USER", "admin")
+USER = os.environ.get("SORIN_USER", "root")  # k3s takes images from root only
 PORT = int(os.environ.get("SORIN_PORT", "22"))
 
 PUBKEY_PATH = Path.home() / ".ssh" / "id_rsa.pub"
 
+# The image as k8s/04-backend.yaml names it. The tag is the commit: when a tag
+# stays the same, Kubernetes sees no change and keeps the old pod.
+IMAGE = "ghcr.io/sahandmusanezhad/sorinflow-data-manager"
+
 DEPLOY_CMD = (
-    "set -e; "
+    "set -eo pipefail; export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; "
     "cd /tmp/sorin-new 2>/dev/null || git clone "
     "https://github.com/sahandmusanezhad/sorinflow-data-manager.git /tmp/sorin-new; "
-    "cd /tmp/sorin-new && git fetch origin && git reset --hard origin/main && "
-    "docker build -t localhost:5000/sorinflow-backend:latest . && "
-    "docker push localhost:5000/sorinflow-backend:latest && "
-    "kubectl set image deployment/sorinflow-backend "
-    "sorinflow-backend=localhost:5000/sorinflow-backend:latest -n sorinflow && "
-    "kubectl rollout status deployment/sorinflow-backend -n sorinflow --timeout=300s"
+    "cd /tmp/sorin-new; git fetch origin; git reset --hard origin/main; "
+    f"IMAGE={IMAGE}:$(git rev-parse --short HEAD); "
+    'docker build -t "$IMAGE" .; '
+    'docker save "$IMAGE" | k3s ctr -n k8s.io images import -; '
+    'kubectl set image deployment/backend backend="$IMAGE" -n sorinflow; '
+    # new_server.sh leaves it at 0, and a rollout of nothing succeeds
+    "kubectl scale deployment/backend --replicas=1 -n sorinflow; "
+    "kubectl rollout status deployment/backend -n sorinflow --timeout=600s"
 )
 
 
@@ -106,17 +114,10 @@ def run_deploy(client: paramiko.SSHClient) -> int:
     print("[deploy] starting deploy — streaming output...\n" + "-" * 60)
     chan = client.get_transport().open_session()
     chan.get_pty()
-    chan.exec_command(f"bash -lc \"{DEPLOY_CMD}\"")
-    while True:
-        if chan.recv_ready():
-            data = chan.recv(4096).decode(errors="replace")
-            sys.stdout.write(data)
-            sys.stdout.flush()
-        if chan.exit_status_ready() and not chan.recv_ready():
-            break
-    # Drain remaining
-    while chan.recv_ready():
-        sys.stdout.write(chan.recv(4096).decode(errors="replace"))
+    chan.exec_command(f"bash -lc {shlex.quote(DEPLOY_CMD)}")
+    while data := chan.recv(4096):     # waits, and ends when the server hangs up
+        sys.stdout.write(data.decode(errors="replace"))
+        sys.stdout.flush()
     code = chan.recv_exit_status()
     print("\n" + "-" * 60 + f"\n[deploy] exit code = {code}")
     return code

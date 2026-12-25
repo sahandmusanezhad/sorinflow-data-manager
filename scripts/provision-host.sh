@@ -136,7 +136,7 @@ cat <<'EOF'
      kubectl apply -f k8s/04-backend.yaml -f k8s/05-ingress.yaml
      kubectl apply -f k8s/06-traefik-acme.yaml
 
-   CI applies 02, 03, 04 and 05 on every push to main. It does NOT apply the
-   namespace, the postgres init ConfigMap or the ACME config — those are
-   one-time, and on a new server they are yours to run.
+   The deploy workflow applies 02, 03, 04 and 05 each time somebody runs it. It
+   does NOT apply the namespace, the postgres init ConfigMap or the ACME config —
+   those are one-time, and on a new server they are yours to run.
 EOF

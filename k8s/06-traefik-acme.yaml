@@ -10,10 +10,15 @@ spec:
     certificatesResolvers:
       letsencrypt:
         acme:
-          email: admin@example.com
+          # No e-mail address: Let's Encrypt sends no expiry notices any more,
+          # and it refuses a sample one such as admin@example.com.
           storage: /data/acme.json
           httpChallenge:
             entryPoint: web
+            # A new Traefik asks for its certificate within a second, while port
+            # 80 still leads to the pod it replaces, which answers 404. And it
+            # asks once. After half a minute the new one answers for itself.
+            delay: 30
     persistence:
       enabled: true
       size: 128Mi

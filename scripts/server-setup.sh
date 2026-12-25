@@ -1,11 +1,15 @@
 #!/bin/bash
 # SorinFlow — Server Setup Script
-# Run on: Ubuntu 22.04
-# Usage: SERVER_IP=<public address> bash scripts/server-setup.sh
+# Everything a new server needs before the application itself: swap, firewall and
+# k3s (scripts/bootstrap.sh), the Secret, PostgreSQL, Redis, and Traefik with
+# Let's Encrypt.
+#
+# Run on: Ubuntu 22.04 or newer, as root
+# Usage: SERVER_IP=<public address> DOMAIN=<your domain> bash scripts/server-setup.sh
 set -e
 
 SERVER_IP="${SERVER_IP:?set SERVER_IP to the public address of this server}"
-DOMAIN="sorinflow.com"
+DOMAIN="${DOMAIN:-sorinflow.com}"
 GITHUB_REPO="https://github.com/sahandmusanezhad/sorinflow-data-manager.git"
 
 echo "======================================"
@@ -14,40 +18,25 @@ echo "  Server: $SERVER_IP | Domain: $DOMAIN"
 echo "======================================"
 
 # ── 1. System update ─────────────────────────────────────────────────────────
-echo "[1/7] Updating system..."
+echo "[1/4] Updating system..."
+export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq && apt-get upgrade -y -qq
-apt-get install -y -qq curl git ufw
+apt-get install -y -qq curl git
 
-# ── 2. Firewall ───────────────────────────────────────────────────────────────
-echo "[2/7] Configuring firewall..."
-ufw --force enable
-ufw allow ssh
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw allow 6443/tcp   # k8s API (for GitHub Actions kubectl)
-
-# ── 3. Install k3s ───────────────────────────────────────────────────────────
-echo "[3/7] Installing k3s..."
-curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--tls-san $SERVER_IP --tls-san $DOMAIN" sh -
-export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' >> /root/.bashrc
-
-echo "Waiting for k3s node to be ready..."
-kubectl wait --for=condition=Ready node --all --timeout=120s
-
-# ── 4. Install cert-manager ───────────────────────────────────────────────────
-echo "[4/7] Installing cert-manager..."
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.4/cert-manager.yaml
-echo "Waiting for cert-manager pods..."
-kubectl wait --for=condition=Available deployment --all -n cert-manager --timeout=180s
-
-# ── 5. Clone project and apply secrets ────────────────────────────────────────
-echo "[5/7] Cloning project..."
+# ── 2. Clone project ──────────────────────────────────────────────────────────
+echo "[2/4] Cloning project..."
 if [ ! -d /opt/sorinflow ]; then
     git clone "$GITHUB_REPO" /opt/sorinflow
 fi
 cd /opt/sorinflow
 
+# ── 3. Swap, firewall and k3s ─────────────────────────────────────────────────
+echo "[3/4] Preparing the server..."
+SERVER_IP="$SERVER_IP" DOMAIN="$DOMAIN" bash scripts/bootstrap.sh
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
+# ── 4. Secret and manifests ───────────────────────────────────────────────────
+echo "[4/4] Applying the Secret and the manifests..."
 echo ""
 echo ">>> Applying Kubernetes namespace and secrets..."
 kubectl apply -f k8s/00-namespace.yaml
@@ -74,6 +63,8 @@ else
   REDIS_PW=$(openssl rand -hex 24)
   APP_SECRET=$(openssl rand -base64 48 | tr -d '\n')
   APP_API_KEY=$(openssl rand -hex 32)
+  # The first account. The app does not start on an empty database without it.
+  ADMIN_PW=$(openssl rand -hex 12)
 
   kubectl create secret generic sorinflow-secrets -n sorinflow \
     --from-literal=POSTGRES_USER="sorinflow" \
@@ -82,41 +73,21 @@ else
     --from-literal=REDIS_PASSWORD="$REDIS_PW" \
     --from-literal=SECRET_KEY="$APP_SECRET" \
     --from-literal=API_KEY="$APP_API_KEY" \
+    --from-literal=SUPER_ADMIN_PASSWORD="$ADMIN_PW" \
     --from-literal=DATABASE_URL="postgresql+asyncpg://sorinflow:$PG_PW@postgres:5432/divar_scraper" \
     --from-literal=REDIS_URL="redis://:$REDIS_PW@redis:6379/0"
 
   echo "    Secret created with freshly generated values."
-  echo "    Read them back with:"
-  echo "      kubectl get secret sorinflow-secrets -n sorinflow -o jsonpath='{.data.API_KEY}' | base64 -d"
 fi
 
-# ── 6. Create ghcr.io pull secret ─────────────────────────────────────────────
-echo "[6/7] Setting up GitHub Container Registry pull secret..."
 echo ""
-echo "Enter your GitHub username (e.g. octocat):"
-read GITHUB_USER
-echo "Enter a GitHub Personal Access Token with 'read:packages' scope:"
-echo "(Create at: https://github.com/settings/tokens/new → select 'read:packages')"
-read -s GITHUB_TOKEN
-echo ""
-
-kubectl create secret docker-registry ghcr-secret \
-  --docker-server=ghcr.io \
-  --docker-username="$GITHUB_USER" \
-  --docker-password="$GITHUB_TOKEN" \
-  -n sorinflow \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-echo "Pull secret created."
-
-# ── 7. Apply remaining manifests ──────────────────────────────────────────────
-echo "[7/7] Applying Kubernetes manifests..."
+echo ">>> Applying the manifests..."
 kubectl apply -f k8s/02b-postgres-init-configmap.yaml
 kubectl apply -f k8s/02-postgres.yaml
 kubectl apply -f k8s/03-redis.yaml
-kubectl apply -f k8s/06-cert-issuer.yaml
-kubectl apply -f k8s/05-ingress.yaml
-# Note: 04-backend.yaml is deployed by GitHub Actions after image is built
+kubectl apply -f k8s/06-traefik-acme.yaml
+sed "s/host: sorinflow\.com$/host: $DOMAIN/" k8s/05-ingress.yaml | kubectl apply -f -
+# Note: 04-backend.yaml comes last, with the application's image
 
 echo ""
 echo "======================================"
@@ -125,21 +96,14 @@ echo "======================================"
 echo ""
 echo "NEXT STEPS:"
 echo ""
-echo "1. Add KUBE_CONFIG to GitHub Secrets:"
-echo "   Go to: https://github.com/sahandmusanezhad/sorinflow-data-manager/settings/secrets/actions"
-echo "   Add secret name: KUBE_CONFIG"
-echo "   Value (copy the output below):"
+echo "1. Point DNS:"
+echo "   $DOMAIN  A  $SERVER_IP"
 echo ""
-cat /etc/rancher/k3s/k3s.yaml | sed "s/127.0.0.1/$SERVER_IP/g" | base64 -w 0
+echo "2. Bring the application's image and start it: with the deploy workflow, or"
+echo "   by hand. docs/operations.md has both, and what to change in k8s/ for a"
+echo "   domain of your own."
 echo ""
-echo ""
-echo "2. Make the ghcr.io package public (or the pull secret handles it):"
-echo "   https://github.com/sahandmusanezhad?tab=packages"
-echo ""
-echo "3. Point DNS:"
-echo "   sorinflow.com     A  $SERVER_IP"
-echo "   www.sorinflow.com A  $SERVER_IP"
-echo ""
-echo "4. Push to main branch — GitHub Actions will build & deploy automatically."
+echo "3. Sign in as admin. This prints the first password:"
+echo "   kubectl get secret sorinflow-secrets -n sorinflow -o jsonpath='{.data.SUPER_ADMIN_PASSWORD}' | base64 -d; echo"
 echo ""
 echo "kubectl get pods -n sorinflow   # check status"

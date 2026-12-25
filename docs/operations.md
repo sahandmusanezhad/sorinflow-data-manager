@@ -116,8 +116,7 @@ and raises the limits that a busy node runs into. With `--check` it only reports
 | File | Change |
 |---|---|
 | `05-ingress.yaml` | `sorinflow.com` to your domain, in two places |
-| `06-traefik-acme.yaml` | the e-mail address for Let's Encrypt |
-| `04-backend.yaml` | `DOMAIN` to your domain, `image` to your own image, and `PUBLIC_AUTH_ENABLED` to `"false"` until you can send codes by SMS or e-mail |
+| `04-backend.yaml` | `DOMAIN` to your domain, `image` to your own image, `KAVENEGAR_PUSH_APP_ID` to your own app or `""`, and `PUBLIC_AUTH_ENABLED` to `"false"` until you can send codes by SMS or e-mail |
 
 **3. Create the Secret.** Every value the application needs lives in one Secret, never in
 a file in git. Write it to a temporary file outside the repository:
@@ -158,8 +157,15 @@ kubectl apply -f k8s/06-traefik-acme.yaml -f k8s/04-backend.yaml -f k8s/05-ingre
 kubectl rollout status deployment/backend -n sorinflow
 ```
 
-Traefik asks Let's Encrypt for a certificate as soon as your domain points at the
-server. Then sign in at `https://panel.example.com/dashboard/` as `admin`.
+Then sign in at `https://panel.example.com/dashboard/` as `admin`.
+
+Traefik asks Let's Encrypt for a certificate when it starts, and the domain has to point
+at the server by then. It does not keep asking. If the domain came later, start Traefik
+again, and the certificate is there within a minute:
+
+```bash
+kubectl rollout restart deployment/traefik -n kube-system
+```
 
 The image has to be somewhere the server can reach it. [The deploy
 workflow](#deploys-from-github) builds one and carries it there. To do it by hand, on the
@@ -170,8 +176,24 @@ docker build -t ghcr.io/you/sorinflow-data-manager:latest .
 docker save ghcr.io/you/sorinflow-data-manager:latest | k3s ctr -n k8s.io images import -
 ```
 
-Steps 2 to 4 were tried from start to finish on an empty one-node k3s 1.36 with a
-self-signed certificate.
+**The same with scripts.** On the server, `server-setup.sh` does steps 1 and 3 and starts
+the database, Redis and Traefik. What is left is the application itself:
+
+```bash
+SERVER_IP=203.0.113.10 DOMAIN=panel.example.com bash scripts/server-setup.sh
+```
+
+From your own computer, over SSH, `deploy_server.py` does that on an empty server and
+applies `04-backend.yaml` too. After that, `deploy_remote.py` builds `main` on the server
+and rolls it out, for which the server needs Docker. Both need `pip install paramiko`:
+
+```bash
+SORIN_HOST=203.0.113.10 SORIN_PW='the root password' python scripts/deploy_server.py
+SORIN_HOST=203.0.113.10 SORIN_PW='the root password' python scripts/deploy_remote.py
+```
+
+All of this was tried from start to finish in containers with an empty Ubuntu 22.04 and
+k3s 1.36, with Let's Encrypt's own test server for the certificate.
 
 ## Deploys from GitHub
 
@@ -286,13 +308,12 @@ bash scripts/new_server.sh path/to/the/folder/restored-DATE
 ```
 
 That script installs k3s and puts back the certificate, the Secret, the database and the
-files. The application itself comes last: run the deploy workflow, or load the image by
-hand and apply `k8s/04-backend.yaml`. The steps are also written down
-[in Persian](DR.fa.md).
+files. The application itself comes last: run `deploy_remote.py` from your own computer or
+the deploy workflow, or load the image by hand and apply `k8s/04-backend.yaml`. The steps
+are also written down [in Persian](DR.fa.md).
 
-Two things to know before you run it. It clones this repository for the manifests, so
-change `REPO` at its top if yours is another one. And it switches on SSH sign-in with a
-password, for root too, so switch that off again if you use keys.
+One thing to know before you run it: it clones this repository for the manifests, so
+change `REPO` at its top if yours is another one. How you sign in over SSH stays as it is.
 
 [`test_dr_roundtrip.py`](../tests/test_dr_roundtrip.py) runs the whole way on every push:
 build, encrypt, split, send to a stand-in for Telegram, download, check, open, restore and

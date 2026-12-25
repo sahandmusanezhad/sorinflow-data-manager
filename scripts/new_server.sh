@@ -8,7 +8,7 @@
 #   ssh root@NEW 'bash -s' < scripts/new_server.sh /root/sorinflow-backup-<date>
 #
 # What it does, in the order that matters:
-#   1. base OS: firewall, timezone, password SSH kept ON (house rule), swap
+#   1. base OS: firewall and timezone. How you sign in over SSH is left as it is.
 #   2. k3s, pinned to the version the old box ran
 #   3. Traefik with Let's Encrypt — and the OLD certificate dropped in first,
 #      so the site answers HTTPS the moment DNS moves, no re-issue needed
@@ -44,13 +44,6 @@ apt-get update -y -qq && apt-get install -y -qq ufw curl git jq python3 >/dev/nu
 timedatectl set-timezone Asia/Tehran || true
 for p in 22 80 443 6443; do ufw allow "$p/tcp" >/dev/null; done
 ufw --force enable >/dev/null
-# Password login stays on. Cloud images ship a drop-in that turns it off.
-for f in /etc/ssh/sshd_config.d/*.conf; do
-  [ -f "$f" ] && sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' "$f"
-done
-grep -q '^PasswordAuthentication yes' /etc/ssh/sshd_config || echo 'PasswordAuthentication yes' >> /etc/ssh/sshd_config
-grep -q '^PermitRootLogin yes' /etc/ssh/sshd_config || echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config
-systemctl restart ssh 2>/dev/null || systemctl restart sshd
 
 # ── 2. k3s ───────────────────────────────────────────────────────────────────
 if ! command -v k3s >/dev/null; then
@@ -74,6 +67,8 @@ kubectl apply -f "$SRC/k8s/06-traefik-acme.yaml" >/dev/null
 # Traefik restarts with persistence; wait for its volume to exist, then put
 # the Let's Encrypt account + certificate from the old box in place so HTTPS
 # works the moment DNS points here — no waiting on a fresh issuance.
+# Traefik asks for a new one when it starts, and only then.
+NEW_CERT="for a fresh one, once DNS points here: kubectl rollout restart deploy/traefik -n kube-system"
 if [ -f "$BUNDLE/k8s/traefik-acme.json" ]; then
   for i in $(seq 1 60); do
     TDIR=$(ls -d /var/lib/rancher/k3s/storage/*_kube-system_traefik 2>/dev/null | head -1 || true)
@@ -87,8 +82,10 @@ if [ -f "$BUNDLE/k8s/traefik-acme.json" ]; then
     kubectl -n kube-system scale deploy traefik --replicas=1 >/dev/null
     echo "certificate restored into $TDIR"
   else
-    echo "traefik volume did not appear — it will issue a fresh certificate once DNS points here"
+    echo "traefik volume did not appear — $NEW_CERT"
   fi
+else
+  echo "no certificate in the bundle — $NEW_CERT"
 fi
 
 say "namespace, secrets, postgres, redis"
@@ -127,6 +124,11 @@ done
 kubectl -n sorinflow scale deploy backend --replicas=0 >/dev/null
 tar -xf "$BUNDLE/data-pvc.tar" -C "$DDIR"
 echo "restored into $DDIR:"; du -sh "$DDIR"/* | sed 's/^/   /'
+# The ingress is written in a type that Traefik brings along.
+for i in $(seq 1 60); do
+  kubectl get crd middlewares.traefik.io >/dev/null 2>&1 && break; sleep 5
+done
+kubectl wait --for=condition=Established crd/middlewares.traefik.io --timeout=30s >/dev/null
 kubectl apply -f "$SRC/k8s/05-ingress.yaml" >/dev/null
 
 # ── 6. the runner — the deploy job does the rest ─────────────────────────────

@@ -6,8 +6,8 @@ Steps:
   3. upload k8s manifests, apply DBs + ingress + traefik ACME
   4. report status
 
-The backend Deployment stays ImagePullBackOff until the first CI build pushes
-the image to ghcr.io and (optionally) a ghcr-secret is created. Run with:
+The backend stays in ImagePullBackOff until its image is in k3s: run the deploy
+workflow, or load one by hand (docs/operations.md). Run with:
 
     SORIN_HOST=203.0.113.10 SORIN_PW=... python scripts/deploy_server.py
 """
@@ -33,6 +33,50 @@ MANIFESTS = [
 ]
 
 
+# Runs on the server: strong values are generated there once, and become the
+# k8s Secret.
+SECRET_SCRIPT = r"""
+set -e
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+SECRETS_FILE=/opt/sorinflow/.secrets.env
+if [ ! -f "$SECRETS_FILE" ]; then
+  PG_PW=$(openssl rand -hex 24)
+  RD_PW=$(openssl rand -hex 24)
+  SK=$(openssl rand -hex 32)
+  AK=$(openssl rand -hex 24)
+  cat > "$SECRETS_FILE" <<EOF
+POSTGRES_PASSWORD=$PG_PW
+REDIS_PASSWORD=$RD_PW
+SECRET_KEY=$SK
+API_KEY=$AK
+EOF
+  chmod 600 "$SECRETS_FILE"
+  echo "generated new secrets"
+else
+  echo "reusing existing secrets"
+fi
+# The first account. The application does not start on an empty database without
+# it, and a file from an older run has none. The other values stay as they are:
+# PostgreSQL took its password when its volume was made.
+grep -q '^SUPER_ADMIN_PASSWORD=' "$SECRETS_FILE" ||
+  echo "SUPER_ADMIN_PASSWORD=$(openssl rand -hex 12)" >> "$SECRETS_FILE"
+. "$SECRETS_FILE"
+kubectl create namespace sorinflow --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic sorinflow-secrets -n sorinflow \
+  --from-literal=POSTGRES_USER=sorinflow \
+  --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  --from-literal=POSTGRES_DB=divar_scraper \
+  --from-literal=REDIS_PASSWORD="$REDIS_PASSWORD" \
+  --from-literal=SECRET_KEY="$SECRET_KEY" \
+  --from-literal=API_KEY="$API_KEY" \
+  --from-literal=SUPER_ADMIN_PASSWORD="$SUPER_ADMIN_PASSWORD" \
+  --from-literal=DATABASE_URL="postgresql+asyncpg://sorinflow:${POSTGRES_PASSWORD}@postgres:5432/divar_scraper" \
+  --from-literal=REDIS_URL="redis://:${REDIS_PASSWORD}@redis:6379/0" \
+  --dry-run=client -o yaml | kubectl apply -f -
+echo "secret applied"
+"""
+
+
 def sh(client, cmd):
     code = _ssh.run(client, f"bash -lc {shq(cmd)}")
     if code != 0:
@@ -56,41 +100,7 @@ def main() -> int:
 
         # 2. secrets — generate strong values on the server, create k8s Secret
         print("\n===== SECRETS =====")
-        secret_script = r"""
-set -e
-export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-SECRETS_FILE=/opt/sorinflow/.secrets.env
-if [ ! -f "$SECRETS_FILE" ]; then
-  PG_PW=$(openssl rand -hex 24)
-  RD_PW=$(openssl rand -hex 24)
-  SK=$(openssl rand -hex 32)
-  AK=$(openssl rand -hex 24)
-  cat > "$SECRETS_FILE" <<EOF
-POSTGRES_PASSWORD=$PG_PW
-REDIS_PASSWORD=$RD_PW
-SECRET_KEY=$SK
-API_KEY=$AK
-EOF
-  chmod 600 "$SECRETS_FILE"
-  echo "generated new secrets"
-else
-  echo "reusing existing secrets"
-fi
-. "$SECRETS_FILE"
-kubectl create namespace sorinflow --dry-run=client -o yaml | kubectl apply -f -
-kubectl create secret generic sorinflow-secrets -n sorinflow \
-  --from-literal=POSTGRES_USER=sorinflow \
-  --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
-  --from-literal=POSTGRES_DB=divar_scraper \
-  --from-literal=REDIS_PASSWORD="$REDIS_PASSWORD" \
-  --from-literal=SECRET_KEY="$SECRET_KEY" \
-  --from-literal=API_KEY="$API_KEY" \
-  --from-literal=DATABASE_URL="postgresql+asyncpg://sorinflow:${POSTGRES_PASSWORD}@postgres:5432/divar_scraper" \
-  --from-literal=REDIS_URL="redis://:${REDIS_PASSWORD}@redis:6379/0" \
-  --dry-run=client -o yaml | kubectl apply -f -
-echo "secret applied"
-"""
-        sh(client, secret_script)
+        sh(client, SECRET_SCRIPT)
 
         # 3. upload + apply manifests
         print("\n===== UPLOAD MANIFESTS =====")
@@ -108,6 +118,7 @@ echo "secret applied"
         _ssh.run(client, "bash -lc 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; "
                          "kubectl get pods -n sorinflow -o wide; echo; "
                          "kubectl get ingress -n sorinflow'")
+        print(f"\nSign in as admin. The first password is on the server, in {REMOTE_DIR}/.secrets.env")
     finally:
         client.close()
     return 0
