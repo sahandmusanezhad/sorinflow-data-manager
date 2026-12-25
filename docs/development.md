@@ -63,7 +63,7 @@ a key.
 The suite needs a real PostgreSQL and a real Redis, because the models use
 PostgreSQL types. The ones in the local stack will do. It also needs Python 3.11,
 Node.js 18 or newer, Docker, GnuPG and `jq` on your machine: one test runs the panel's own
-JavaScript, and another takes a full backup and restores it.
+JavaScript, another starts the real nginx, and another takes a full backup and restores it.
 
 Install the locked packages once:
 

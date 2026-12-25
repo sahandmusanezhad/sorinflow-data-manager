@@ -21,17 +21,8 @@ For SMS, e-mail and Telegram the environment wins over the panel. For the AI mod
 the panel wins, so the owner can try another model at once.
 
 > [!IMPORTANT]
-> Docker Compose reads `.env` to fill in `docker-compose.yml`, and passes on only the
-> variables that file lists. A setting you add to `.env` reaches the application when
-> it is listed there, or when an override file passes the whole `.env`:
->
-> ```yaml
-> # docker-compose.override.yml, ignored by git
-> services:
->   backend:
->     env_file:
->       - .env
-> ```
+> With Docker Compose every line of `.env` reaches the application. In Kubernetes a
+> setting reaches it only when [`k8s/04-backend.yaml`](../k8s/04-backend.yaml) lists it.
 
 ## What you have to set
 

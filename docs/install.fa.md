@@ -49,71 +49,44 @@ docker compose -f docker-compose.local.yml down
 
 یک سرور لینوکس با Docker و یک دامنه لازم دارید که به آدرس سرور اشاره کند. بهتر است سرور ۸ گیگابایت حافظه داشته باشد، چون برنامه برای گرفتن آگهی‌ها یک مرورگر کامل باز می‌کند.
 
-**۱. کد را بگیرید و فایل تنظیمات را بسازید:**
+**۱. کد را بگیرید و روشنش کنید:**
 
 <div dir="ltr">
 
 ```bash
 git clone https://github.com/sahandmusanezhad/sorinflow-data-manager.git
 cd sorinflow-data-manager
-cp .env.example .env
+./start.sh db redis backend
 ```
 
 </div>
 
-**۲. رمزها را بسازید.** این دستور برای هرکدام یک رمز تصادفی تازه می‌نویسد. قبل از زدنش، `panel.example.com` را با دامنهٔ خودتان عوض کنید:
+اسکریپت `start.sh` بار اول فایل <code dir="ltr">.env</code> را با رمزهای تصادفی تازه می‌سازد، برنامه را آماده می‌کند و صبر می‌کند تا بالا بیاید. دفعه‌های بعد به رمزها دست نمی‌زند. پایگاه داده، Redis و خود برنامه فقط از روی همین سرور باز می‌شوند، نه از اینترنت.
 
-<div dir="ltr">
-
-```bash
-sed -i \
-  -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
-  -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=$(openssl rand -hex 24)|" \
-  -e "s|^SECRET_KEY=.*|SECRET_KEY=$(openssl rand -hex 32)|" \
-  -e "s|^DOMAIN=.*|DOMAIN=panel.example.com|" \
-  -e "s|^API_KEY=.*|API_KEY=|" .env
-echo "SUPER_ADMIN_PASSWORD=$(openssl rand -hex 12)" >> .env
-chmod 600 .env
-```
-
-</div>
-
-**۳. فایل `docker-compose.override.yml` را** کنار `docker-compose.yml` بسازید و این را داخلش بگذارید:
+> **سرور خارج از ایران:** فایل `docker-compose.yml` برنامه را به دو DNS ایرانی وصل می‌کند. قبل از روشن کردن، کنارش فایل `docker-compose.override.yml` را با این چند خط بسازید. نسخهٔ Docker Compose باید ۲٫۲۴ یا تازه‌تر باشد.
 
 <div dir="ltr">
 
 ```yaml
 services:
   backend:
-    env_file:
-      - .env
-    ports: !override
-      - "127.0.0.1:8000:8000"
-  db:
-    ports: !override
-      - "127.0.0.1:5432:5432"
-  redis:
-    ports: !override
-      - "127.0.0.1:6379:6379"
+    dns: !reset []
 ```
 
 </div>
 
-این فایل دو کار می‌کند. همهٔ تنظیمات <code dir="ltr">.env</code> را به برنامه می‌رساند، و نمی‌گذارد پایگاه داده از اینترنت دیده شود. از این قدم نگذرید: پورت‌هایی که Docker باز می‌کند از فایروال `ufw` رد می‌شوند. نسخهٔ Docker Compose باید ۲٫۲۴ یا تازه‌تر باشد.
-
-> **سرور خارج از ایران:** زیر `backend` یک خط <code dir="ltr">dns: !reset []</code> هم اضافه کنید. فایل اصلی برنامه را به دو DNS ایرانی وصل می‌کند.
-
-**۴. روشنش کنید:**
+**۲. دامنهٔ خودتان را بنویسید** و دوباره روشنش کنید. جای `panel.example.com` دامنهٔ خودتان را بگذارید:
 
 <div dir="ltr">
 
 ```bash
-docker compose up -d --build db redis backend
+sed -i "s|^DOMAIN=.*|DOMAIN=panel.example.com|" .env
+./start.sh db redis backend
 ```
 
 </div>
 
-**۵. جلوی آن HTTPS بگذارید.** ساده‌ترین راه [Caddy](https://caddyserver.com) است که گواهی را خودش می‌گیرد و تازه نگه می‌دارد. کل فایل `Caddyfile` همین است:
+**۳. جلوی آن HTTPS بگذارید.** ساده‌ترین راه [Caddy](https://caddyserver.com) است که گواهی را خودش می‌گیرد و تازه نگه می‌دارد. کل فایل `Caddyfile` همین است:
 
 <div dir="ltr">
 
@@ -125,7 +98,9 @@ panel.example.com {
 
 </div>
 
-**۶. وارد شوید.** آدرس پنل <code dir="ltr">https://panel.example.com/dashboard/</code> و نام کاربری `admin` است. رمز را این دستور نشان می‌دهد. بعد از ورود، آن را از «پروفایل من» عوض کنید.
+> **گواهی آماده دارید؟** پس Caddy لازم نیست و `nginx` خودِ برنامه کافی است. فایل‌های `fullchain.pem` و `privkey.pem` را در پوشهٔ `nginx/ssl` بگذارید و <code dir="ltr">./start.sh</code> را بدون آن سه نام بزنید.
+
+**۴. وارد شوید.** آدرس پنل <code dir="ltr">https://panel.example.com/dashboard/</code> و نام کاربری `admin` است. رمز را این دستور نشان می‌دهد. بعد از ورود، آن را از «پروفایل من» عوض کنید.
 
 <div dir="ltr">
 
@@ -142,7 +117,7 @@ grep SUPER_ADMIN_PASSWORD .env
 | دیدن گزارش زنده | `docker compose logs -f backend` |
 | وضعیت سرویس‌ها | `docker compose ps` |
 | راه‌اندازی دوباره | `docker compose restart backend` |
-| به‌روزرسانی | `git pull` و بعد `docker compose up -d --build db redis backend` |
+| به‌روزرسانی | `git pull` و بعد <code dir="ltr">./start.sh db redis backend</code> |
 | خاموش کردن | `docker compose down` |
 
 > **مراقب باشید:** `docker compose down -v` پایگاه داده را برای همیشه پاک می‌کند.
@@ -153,11 +128,10 @@ grep SUPER_ADMIN_PASSWORD .env
 
 | چه می‌بینید | چه کار کنید |
 |---|---|
-| برنامه روشن نمی‌شود و در گزارش از `SECRET_KEY` یا `SUPER_ADMIN_PASSWORD` حرف می‌زند | قدم ۲ یا ۳ جا افتاده است. برنامه با رمز پیش‌فرض یا خالی روشن نمی‌شود. |
-| `set POSTGRES_PASSWORD in .env` یا همین برای `REDIS_PASSWORD` | رمزها در <code dir="ltr">.env</code> خالی مانده‌اند. قدم ۲ را بزنید و دوباره روشن کنید. |
+| پیام `set POSTGRES_PASSWORD in .env`، یا در گزارش برنامه حرف `SECRET_KEY` یا `SUPER_ADMIN_PASSWORD` است | رمزهای فایل <code dir="ltr">.env</code> خالی یا همان نمونه‌اند. اگر هنوز داده‌ای ندارید، این فایل را پاک کنید و <code dir="ltr">start.sh</code> را دوباره بزنید تا رمز بسازد. |
+| `port is already allocated` برای پورت ۸۰ یا ۴۴۳ | برنامهٔ دیگری مثل Caddy این پورت را گرفته است. <code dir="ltr">start.sh</code> را با همان سه نام بزنید تا `nginx` روشن نشود. |
 | رمز پایگاه داده را عوض کردید و دیگر وصل نمی‌شود | پایگاه داده فقط بار اول رمز را از <code dir="ltr">.env</code> می‌خواند. همان رمز قبلی را برگردانید. |
 | `Permission denied` هنگام اجرای `docker` | با `sudo` بزنید، یا کاربر خودتان را به گروه `docker` اضافه کنید و یک بار خارج و وارد شوید. |
-| عکس آگهی‌ها دیده نمی‌شوند | از سرویس `nginx` همین فایل استفاده کرده‌اید. تنظیماتش فقط بخشی از آدرس‌ها را رد می‌کند. قدم ۵ را انجام دهید. |
 
 ## قدم بعدی
 

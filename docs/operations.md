@@ -18,7 +18,7 @@ bring it back. To look around first, use the
 | | Docker Compose | Kubernetes (k3s) |
 |---|---|---|
 | Good for | one office, one server, updates by hand | one server that updates itself from GitHub |
-| HTTPS | a proxy you put in front | Traefik, with Let's Encrypt |
+| HTTPS | a proxy you put in front, or nginx with your certificate | Traefik, with Let's Encrypt |
 | Nightly snapshot of the database | yes | yes |
 | Encrypted bundle of the whole server | no | yes |
 
@@ -28,67 +28,42 @@ the application, so it may use up to 4 GB of them.
 
 ## Docker Compose
 
-**1. Get the code and write the settings.** The commands fill `.env` with fresh
-passwords. Put your own domain in the fifth line:
+**1. Get the code and start it:**
 
 ```bash
 git clone https://github.com/sahandmusanezhad/sorinflow-data-manager.git
 cd sorinflow-data-manager
-cp .env.example .env
 ```
 
 ```bash
-sed -i \
-  -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
-  -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=$(openssl rand -hex 24)|" \
-  -e "s|^SECRET_KEY=.*|SECRET_KEY=$(openssl rand -hex 32)|" \
-  -e "s|^DOMAIN=.*|DOMAIN=panel.example.com|" \
-  -e "s|^API_KEY=.*|API_KEY=|" .env
-echo "SUPER_ADMIN_PASSWORD=$(openssl rand -hex 12)" >> .env
-chmod 600 .env
+./start.sh db redis backend
 ```
 
-**2. Add an override file.** Create `docker-compose.override.yml` beside
-`docker-compose.yml`. Git ignores it.
-
-```yaml
-services:
-  backend:
-    env_file:
-      - .env
-    ports: !override
-      - "127.0.0.1:8000:8000"
-  db:
-    ports: !override
-      - "127.0.0.1:5432:5432"
-  redis:
-    ports: !override
-      - "127.0.0.1:6379:6379"
-```
-
-It does two things. The application gets every line of `.env`, not only the ones that
-`docker-compose.yml` lists. And the database, Redis and the application listen on the
-server itself only. Without it they are open to the internet, because ports that Docker
-publishes go past the `ufw` firewall.
+The first run writes `.env` with fresh passwords, builds the image and waits until the
+application is ready. Later runs keep `.env` and rebuild only what changed. The database,
+Redis and the application listen on the server itself only. That matters: ports that
+Docker publishes go past the `ufw` firewall.
 
 > [!NOTE]
-> `!override` needs Docker Compose 2.24 or newer. On a server outside Iran, also add
-> `dns: !reset []` under `backend`: `docker-compose.yml` points the application at two
-> Iranian DNS servers.
+> On a server outside Iran, create `docker-compose.override.yml` first, with the lines
+> below. `docker-compose.yml` points the application at two Iranian DNS servers, and this
+> takes them out again. Git ignores the file. It needs Docker Compose 2.24 or newer.
+>
+> ```yaml
+> services:
+>   backend:
+>     dns: !reset []
+> ```
 
-**3. Start it.**
+**2. Put your own domain in `.env`** and start again. Every line of that file reaches the
+application, and [configuration.md](configuration.md) explains them all.
 
 ```bash
-docker compose up -d --build db redis backend
+sed -i "s|^DOMAIN=.*|DOMAIN=panel.example.com|" .env
+./start.sh db redis backend
 ```
 
-```bash
-curl http://127.0.0.1:8000/ready
-```
-
-The answer is `{"ready":true,"postgres":"ok","redis":"ok"}` when all three are up.
-
-**4. Put HTTPS in front.** Any proxy will do that passes every address on to port 8000.
+**3. Put HTTPS in front.** Any proxy will do that passes every address on to port 8000.
 With [Caddy](https://caddyserver.com) on the server, this is the whole `Caddyfile`:
 
 ```text
@@ -97,7 +72,7 @@ panel.example.com {
 }
 ```
 
-**5. Sign in** at `https://panel.example.com/dashboard/` as `admin`, with the password
+**4. Sign in** at `https://panel.example.com/dashboard/` as `admin`, with the password
 that this prints, and change it in your profile:
 
 ```bash
@@ -105,10 +80,10 @@ grep SUPER_ADMIN_PASSWORD .env
 ```
 
 > [!NOTE]
-> The file also has an `nginx` service, which the command above leaves out. Its
-> configuration serves the dashboard's own files and passes on only `/api` and
-> `/health`, so listing photos and the customer portal do not work through it. It also
-> needs `fullchain.pem` and `privkey.pem` in `nginx/ssl/` before it starts.
+> Do you have a certificate already? Then the `nginx` service can take Caddy's place. Put
+> `fullchain.pem` and `privkey.pem` in `nginx/ssl/` and run `./start.sh` without the three
+> names. Without those two files it serves plain HTTP, which will do for a first look and
+> for nothing else.
 
 Everyday commands:
 
@@ -116,7 +91,7 @@ Everyday commands:
 |---|---|
 | Follow the log | `docker compose logs -f backend` |
 | Restart | `docker compose restart backend` |
-| Update | `git pull`, then `docker compose up -d --build db redis backend` |
+| Update | `git pull`, then `./start.sh db redis backend` |
 | Stop, and keep the data | `docker compose down` |
 | Delete the database for good | `docker compose down -v`. The files in `data/` stay. |
 

@@ -1,3 +1,6 @@
+# Only nginx listens to the outside. The other ports are for this machine alone:
+# a port that Docker publishes goes past the ufw firewall.
+
 services:
   # PostgreSQL Database
   db:
@@ -12,7 +15,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sorinflow} -d ${POSTGRES_DB:-divar_scraper}"]
       interval: 10s
@@ -30,7 +33,7 @@ services:
     volumes:
       - redis_data:/data
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}", "ping"]
       interval: 10s
@@ -46,6 +49,10 @@ services:
       dockerfile: Dockerfile
     container_name: sorinflow_backend
     restart: unless-stopped
+    # Every line of .env. What stands under `environment` wins over it, so only
+    # what is put together here or needs another default belongs there.
+    env_file:
+      - .env
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-sorinflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-divar_scraper}
       - REDIS_URL=redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
@@ -54,7 +61,6 @@ services:
       - ENVIRONMENT=${ENVIRONMENT:-production}
       - PROXY_ENABLED=${PROXY_ENABLED:-false}
       - PROXY_LIST=${PROXY_LIST:-}
-      - SERVER_IP=127.0.0.1
       - DOMAIN=${DOMAIN:-localhost}
     volumes:
       - ./app:/app/app
@@ -62,7 +68,7 @@ services:
       - ./data:/app/data
       - ./logs:/app/logs
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -73,9 +79,11 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    # The proxy reaches it from the network Compose makes in 172.16.0.0/12, so the
+    # caller's address in X-Forwarded-For is believed from there and nowhere else.
     command: >
-      bash -c "pip install --quiet pyotp qrcode openpyxl python-dateutil &&
-               uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"
+      uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+      --proxy-headers --forwarded-allow-ips 172.16.0.0/12
     dns:
       - 178.22.122.100
       - 185.51.200.2
@@ -89,8 +97,9 @@ services:
     restart: unless-stopped
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx:/etc/nginx/sorinflow:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
-      - ./frontend:/usr/share/nginx/html:ro
+    command: sh /etc/nginx/sorinflow/start.sh
     ports:
       - "80:80"
       - "443:443"
