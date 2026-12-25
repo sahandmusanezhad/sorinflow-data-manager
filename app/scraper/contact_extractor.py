@@ -680,7 +680,7 @@ class ContactExtractor:
                 # every template in that module uses.
                 subj, html, text = email_templates.notification(
                     subject, body,
-                    cta_label="ورود به پنل", cta_url="https://sorinflow.com/dashboard/")
+                    cta_label="ورود به پنل", cta_url=f"{settings.site_url}/dashboard/")
                 targets = recipients if recipients else [to]
                 sent = []
                 for addr in targets:

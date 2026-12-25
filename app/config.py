@@ -305,6 +305,16 @@ class Settings(BaseSettings):
         extra = "ignore"  # Ignore extra environment variables
     
     @property
+    def site_host(self) -> str:
+        """The name people open the site by."""
+        return (self.domain or "").strip() or "sorinflow.com"
+
+    @property
+    def site_url(self) -> str:
+        """What every link in a message starts with."""
+        return f"https://{self.site_host}"
+
+    @property
     def proxy_servers(self) -> List[str]:
         """Parse proxy list into individual proxies"""
         if not self.proxy_list:

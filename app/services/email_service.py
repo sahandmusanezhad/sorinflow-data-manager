@@ -191,7 +191,7 @@ def _sync_send(cfg: dict, to: str, subject: str, html: str,
     msg["To"] = to
     if cfg.get("reply_to"):
         msg["Reply-To"] = cfg["reply_to"]
-    mid = make_msgid(domain="sorinflow.com")
+    mid = make_msgid(domain=settings.site_host)
     msg["Message-ID"] = mid
 
     # Plain part first: a multipart/alternative is rendered last-part-wins, so

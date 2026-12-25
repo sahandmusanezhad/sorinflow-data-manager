@@ -1367,7 +1367,7 @@ async def request_verification(user_id: int,
 
     settings = get_settings()
     who = actor.full_name or actor.username
-    profile_url = f"https://{(settings.domain or 'sorinflow.com')}/dashboard/#/profile"
+    profile_url = f"{settings.site_url}/dashboard/#/profile"
     sent = {"email": False, "sms": False}
 
     if need_email:

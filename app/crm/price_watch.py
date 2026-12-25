@@ -158,8 +158,7 @@ async def _announce(db, alerts: List[PriceAlert]) -> None:
             lines.append(f"• {p.title[:40]} — {where} — {_fa(a.from_amount)} ← {_fa(a.to_amount)} ({a.delta_pct}٪){extra}")
         if len(alerts) > 15:
             lines.append(f"… و {len(alerts) - 15} مورد دیگر")
-        domain = (getattr(settings, "domain", "") or "").strip() or "sorinflow.com"
-        lines.append(f"https://{domain}/dashboard/#crm")
+        lines.append(f"{settings.site_url}/dashboard/#crm")
         sent_any = False
         route = await resolve_route(db)
         for chat in chats:

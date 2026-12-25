@@ -1,7 +1,7 @@
 """
 The forwarder app's APK, served from this site instead of from GitHub.
 
-The panel's «دانلود برای اندروید» button points at sorinflow.com. It has to:
+The panel's «دانلود برای اندروید» button points at this server. It has to:
 GitHub's release downloads come from objects.githubusercontent.com, which is
 slow from Iran and blocked for some carriers, and a person on the phone that
 needs the app is exactly the person who cannot fetch it from there.

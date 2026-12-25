@@ -47,6 +47,10 @@ chooses their own name at sign-up, and it lands in these messages.
 import html as _html
 from datetime import datetime, timezone
 
+from app.config import get_settings
+
+settings = get_settings()
+
 BG = "#030305"
 CARD = "#0a0a10"
 LINE = "#1c1c22"
@@ -65,7 +69,6 @@ GRADIENT = f"linear-gradient(120deg,{VIOLET},{PINK} 40%,{CYAN} 80%)"
 # Tahoma is the one that actually renders Persian on Windows and Outlook.
 FONT = "'Estedad','Vazirmatn',Tahoma,system-ui,-apple-system,sans-serif"
 
-SITE_URL = "https://sorinflow.com"
 BRAND = "سورین‌فلو"
 
 
@@ -179,12 +182,12 @@ def shell(*, title: str, preheader: str, body: str,
               style="padding:18px 28px 24px 28px;border-top:1px solid {LINE};
                      font-family:{FONT};font-size:12px;line-height:1.9;
                      color:{DIM};text-align:center;direction:rtl;">
-            این ایمیل از سوی <a href="{SITE_URL}" style="color:{VIOLET};text-decoration:none;">سورین‌فلو</a> ارسال شده است.<br />
+            این ایمیل از سوی <a href="{settings.site_url}" style="color:{VIOLET};text-decoration:none;">سورین‌فلو</a> ارسال شده است.<br />
             اگر این درخواست از طرف شما نبوده، این پیام را نادیده بگیرید.
             <div style="margin-top:10px;">
-              <a href="{SITE_URL}/portal" style="color:{DIM};text-decoration:none;">پورتال مشتریان</a>
+              <a href="{settings.site_url}/portal" style="color:{DIM};text-decoration:none;">پورتال مشتریان</a>
               <span style="color:#3a3f4b;">&nbsp;·&nbsp;</span>
-              <a href="{SITE_URL}/dashboard/" style="color:{DIM};text-decoration:none;">پنل</a>
+              <a href="{settings.site_url}/dashboard/" style="color:{DIM};text-decoration:none;">پنل</a>
             </div>
             <div style="margin-top:10px;color:#565c6b;font-size:11px;">
               © {_year()} املاک سورین — سورین‌فلو
@@ -300,7 +303,8 @@ def verify_email_code(code: str, *, minutes: int = 5, name: str = "") -> tuple:
         title="تأیید ایمیل", preheader=f"کد تأیید ایمیل: {code}", body=body), text)
 
 
-def welcome(name: str, *, portal_url: str = f"{SITE_URL}/portal") -> tuple:
+def welcome(name: str) -> tuple:
+    portal_url = f"{settings.site_url}/portal"
     body = (
         _h(f"{_esc(name)} عزیز، خوش آمدید 👋")
         + _p("حساب شما در سورین‌فلو ساخته شد.")
@@ -324,10 +328,10 @@ def ticket_decision(name: str, approved: bool, note: str = "") -> tuple:
             + _p(f"{_esc(name)} عزیز، درخواست دسترسی شما به پنل سورین‌فلو تایید شد.")
             + _p("از این پس می‌توانید با همان ایمیل یا شمارهٔ خود وارد پنل شوید.")
             + (_muted(f"یادداشت مدیر: {_esc(note)}") if note else "")
-            + _button("ورود به پنل", f"{SITE_URL}/dashboard/", SUCCESS)
+            + _button("ورود به پنل", f"{settings.site_url}/dashboard/", SUCCESS)
         )
         subject = "درخواست دسترسی شما تایید شد"
-        text = f"{name} عزیز، درخواست دسترسی شما تایید شد.\n{SITE_URL}/dashboard/"
+        text = f"{name} عزیز، درخواست دسترسی شما تایید شد.\n{settings.site_url}/dashboard/"
         accent = SUCCESS
     else:
         body = (

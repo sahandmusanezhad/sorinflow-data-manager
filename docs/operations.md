@@ -202,15 +202,14 @@ every deploy: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LIARA_API_TOKEN` and
 
 ## Put your own name on it
 
-The code still carries the name of its first home in a few places. For your own domain,
-change these too:
+Every link in an e-mail or a Telegram message starts with your `DOMAIN`. Two texts still
+carry the name, the address and the contact details of the code's first home. Write your
+own:
 
 | What people see | Where |
 |---|---|
-| Links and signature in e-mails | `SITE_URL` in `app/services/email_templates.py`, and the two links in `app/api/routes/email.py` and `app/scraper/contact_extractor.py` |
 | The landing page | `frontend/landing.html` |
-| The text for language models at `/llms.txt` | `app/main.py` |
-| The forwarder app's download button | `ANDROID_APK_URL` in `app/api/routes/forwarder.py` |
+| The text for language models at `/llms.txt` | `_LLMS_TXT` in `app/main.py` |
 
 ## Backups
 

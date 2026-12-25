@@ -28,6 +28,7 @@ from app.database import get_db
 from app.models.forwarder import ForwarderDevice, new_secret
 from app.models.user import User
 from app.services import forwarder as fw
+from app.services.apk_mirror import APK_NAME
 
 router = APIRouter()
 settings = get_settings()
@@ -36,8 +37,9 @@ settings = get_settings()
 # Play's SMS policy does not allow for a use like this, so it is sideloaded.
 # Served from this site — a copy of the latest GitHub release, kept fresh by
 # app.services.apk_mirror — because GitHub's download host is slow or blocked
-# from Iranian carriers, i.e. from the phone that needs it.
-ANDROID_APK_URL = "https://sorinflow.com/downloads/sorinflow-forwarder.apk"
+# from Iranian carriers, i.e. from the phone that needs it. A path only: the
+# button sits in the panel, and that comes from the same server.
+ANDROID_APK_URL = f"/downloads/{APK_NAME}"
 ANDROID_SOURCE_URL = "https://github.com/sobhanaz/sorinflow-sms-forwarder"
 
 
@@ -48,11 +50,6 @@ def _apk_version() -> str:
         return mirrored_version()
     except Exception:
         return ""
-
-
-def _base_url() -> str:
-    d = (getattr(settings, "domain", "") or "").strip()
-    return f"https://{d}" if d else "https://sorinflow.com"
 
 
 class DeviceIn(BaseModel):
@@ -220,7 +217,7 @@ async def device_config(device_id: int, db: AsyncSession = Depends(get_db),
     are the ones /api/scraper/otp-inbound parses.
     """
     row = await _mine(db, user, device_id)
-    base = _base_url()
+    base = settings.site_url
     acct = row.sim_phone or (user.divar_phone or "")
     acct2 = row.sim_phone2 or ""
     # A token, not %s. The template is made OF %placeholders% — %text%, %sim%,

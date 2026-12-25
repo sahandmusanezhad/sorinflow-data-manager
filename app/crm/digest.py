@@ -105,8 +105,7 @@ async def build(db, *, now: Optional[datetime] = None) -> Dict:
         lines.append(f"   • {(title or 'آگهی')[:40]} — {abs(alert.delta_pct)}٪ ارزان‌تر")
     lines.append(f"📞 صف تماس امروز: {n_due}" + (f" · تماس مجدد امروز: {n_callbacks}" if n_callbacks else ""))
     lines.append("💾 بکاپ دیشب: " + _backup_line(lo, since))
-    domain = (getattr(settings, "domain", "") or "").strip() or "sorinflow.com"
-    lines += ["", f"https://{domain}/dashboard/#crm"]
+    lines += ["", f"{settings.site_url}/dashboard/#crm"]
     return {"text": "\n".join(lines), "since": since.isoformat(),
             "counts": {"properties": n_props, "rent": n_rent, "jobs_done": n_done, "jobs_failed": n_failed,
                        "jobs_running": n_running, "matches": n_matches, "waiting": n_waiting,

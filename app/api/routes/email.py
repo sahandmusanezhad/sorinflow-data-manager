@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, _role_dep
 from app.auth.permissions import ROLE_ROOT, ROLE_SUPER_ADMIN
+from app.config import get_settings
 from app.database import get_db
 from app.models.email_log import EmailLog
 from app.models.user import User
@@ -194,7 +195,7 @@ _SAMPLES = {
         "سارا", "آپارتمان ۲ خوابه، تهران — سعادت‌آباد، بودجه تا ۸ میلیارد تومان"),
     "notification": lambda: tpl.notification(
         "یک ملک منطبق پیدا شد", "ملکی مطابق با درخواست شما ثبت شده است.",
-        cta_label="مشاهدهٔ ملک", cta_url="https://sorinflow.com/portal"),
+        cta_label="مشاهدهٔ ملک", cta_url=f"{get_settings().site_url}/portal"),
     "test": lambda: tpl.test_message(),
 }
 

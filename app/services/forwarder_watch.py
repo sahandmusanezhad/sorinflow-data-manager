@@ -71,7 +71,7 @@ async def _email(to: str, subject: str, body: str) -> bool:
         from app.services import email_service, email_templates
         subj, html, text = email_templates.notification(
             subject, body, cta_label="باز کردن پنل",
-            cta_url=f"https://{(settings.domain or 'sorinflow.com')}/dashboard/")
+            cta_url=f"{settings.site_url}/dashboard/")
         res = await email_service.send(to, subj, html, text)
         return bool(res.get("success"))
     except Exception as e:

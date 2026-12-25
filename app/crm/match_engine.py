@@ -121,8 +121,7 @@ async def _announce(db, rows: List[CustomerMatch]) -> None:
             lines.append(f"• {who} ← {p.title[:40]} — {where} — {_fa_price(_price_of(p))} — {r.score}٪")
         if len(rows) > 15:
             lines.append(f"… و {len(rows) - 15} مورد دیگر")
-        domain = (getattr(settings, "domain", "") or "").strip() or "sorinflow.com"
-        lines.append(f"https://{domain}/dashboard/#crm")
+        lines.append(f"{settings.site_url}/dashboard/#crm")
         route = await resolve_route(db)
         sent_any = False
         for chat in chats:
