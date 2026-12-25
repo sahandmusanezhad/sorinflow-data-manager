@@ -1,0 +1,1720 @@
+"""
+SorinFlow Divar Scraper - Scraper API Routes
+"""
+import re
+import json
+import time
+from fastapi import Request, APIRouter, Depends, HTTPException, BackgroundTasks
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, false, delete
+from typing import Optional, List
+from datetime import datetime
+import asyncio
+import sys
+import os
+import uuid
+from loguru import logger
+
+from app.database import get_db, get_redis
+from app.models.scraping_job import ScrapingJob
+from app.scraper.divar_scraper import DivarScraper
+from app.config import get_settings, CITIES, CATEGORIES
+from pydantic import BaseModel, Field
+from app.schemas import ScrapingJobCreate, ScrapingJobResponse, ScrapingJobList
+from app.auth.dependencies import get_current_user, get_current_user_optional
+from app.auth.dependencies import require_verified_phone
+from app.auth.permissions import FULL_ACCESS_ROLES
+from app.models.user import User
+
+router = APIRouter()
+
+# The phone-side SMS forwarder's two endpoints. `router` above is included
+# with dependencies=_perm("scraper") — every route on it needs a logged-in
+# user — and a phone is not a user. These live on their own router, mounted
+# at the same prefix without that gate; their auth is the HMAC check inside
+# each route. Found live: signed and unsigned alike answered «Not
+# authenticated» from the permission dependency before the handler ran.
+machine_router = APIRouter()
+settings = get_settings()
+
+# Store active scraping job IDs for tracking
+active_tasks = {}
+
+
+async def run_scraping_job(
+    job_id: str,
+    city: str,
+    category: str,
+    max_items: Optional[int],
+    download_images: bool,
+    db_url: str,
+    divar_phone: str = None,
+    min_price: int = None,
+    max_price: int = None,
+    min_deposit: int = None,
+    max_deposit: int = None,
+    min_rent: int = None,
+    max_rent: int = None,
+    min_price_per_meter: int = None,
+    max_price_per_meter: int = None,
+    min_area: int = None,
+    max_area: int = None,
+    min_rooms: int = None,
+    max_rooms: int = None,
+    has_images: bool = None,
+    has_elevator: bool = None,
+    has_parking: bool = None,
+    has_storage: bool = None,
+    has_balcony: bool = None,
+    advertiser_type: str = None,
+    max_age_hours: int = None,
+    posted_date: str = None,
+    rotate_every: Optional[int] = None,
+    owner_user_id: Optional[int] = None,
+    urls: Optional[List[str]] = None,
+):
+    """Background task to run scraping job.
+
+    owner_user_id scopes the Divar account pool: a run started by one user
+    rotates only through that user's own sessions. Without it, «rotation»
+    meant logging somebody else's number in and spending their reveals.
+    """
+    # Import here to avoid circular imports and ensure fresh event loop
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+    from sqlalchemy.pool import NullPool
+    
+    # Critical: Create a completely isolated event loop context for background task
+    logger.info(f"[{job_id}] Background task started with fresh event loop")
+    
+    engine = None
+    scraper = None
+    
+    try:
+        logger.info(f"[{job_id}] Creating dedicated database engine")
+        
+        # Create a dedicated engine with NullPool to avoid any connection pooling issues
+        engine = create_async_engine(
+            db_url,
+            echo=False,
+            poolclass=NullPool,
+            future=True
+        )
+        
+        # Create session maker for this engine
+        async_session_maker = async_sessionmaker(
+            engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+            autocommit=False,
+            autoflush=False
+        )
+        
+        # Create session
+        session = async_session_maker()
+        
+        try:
+            logger.info(f"[{job_id}] Database session created")
+            
+            # Create scraper with the session
+            scraper = DivarScraper(
+                db_session=session,
+                proxy_enabled=settings.proxy_enabled,
+                headless=settings.scraper_headless
+            )
+            scraper.owner_user_id = owner_user_id
+            # So what initialize() says about the account it chose — or could
+            # not choose — lands in this run's log, not only the server's.
+            scraper._job_id_str = job_id
+            
+            logger.info(f"[{job_id}] Initializing Playwright browser (divar_phone={divar_phone or 'auto'})")
+            # Ask Divar about every stored session before choosing one. The
+            # pool draws from is_valid flags that may be an hour old; a minute
+            # here means the first account picked — and every rotation after
+            # it — is one Divar accepted moments ago.
+            try:
+                from app.services import divar_session as _ds
+                _sw = await _ds.sweep(reason="pre-run", owner_user_id=owner_user_id)
+                from app.services import job_log as _jl
+                await _jl.record(job_id, _jl.SESSION,
+                                 f"بررسی نشست‌ها پیش از شروع: {_sw['alive']} فعال، "
+                                 f"{_sw['dead']} باطل، {_sw['unknown']} نامشخص",
+                                 **_sw)
+            except Exception as _e:
+                logger.warning(f"[session] pre-run sweep skipped: {_e}")
+            initialized = await scraper.initialize(phone_number=divar_phone)
+            
+            if not initialized:
+                # «continuing anyway» meant continuing with no page: the run
+                # went on to «'NoneType' object has no attribute 'goto'» on
+                # every listing. The usual cause is not a fault — the account's
+                # browser profile is open in another running job — so the run
+                # is failed with THAT in its finish line, where the panel and
+                # the ▶ button can act on it.
+                why = getattr(scraper, "_init_error", "") or ""
+                if "already open" in why:
+                    msg = ("این شمارهٔ دیوار در یک اسکرپ دیگر در حال اجراست و دو اسکرپ "
+                           "نمی‌توانند یک شماره را همزمان باز کنند — بعد از پایان آن، «ادامه» را بزنید")
+                else:
+                    msg = f"مرورگر اسکرپر بالا نیامد: {why[:200] or 'نامشخص'}"
+                from app.services import job_log as _jl
+                await _jl.record(job_id, _jl.ERROR, msg, level="error")
+                try:
+                    _row = (await session.execute(
+                        select(ScrapingJob).where(ScrapingJob.job_id == job_id))).scalar_one_or_none()
+                    if _row:
+                        _row.finish_reason = msg[:300]
+                        await session.commit()
+                except Exception:
+                    pass
+                raise RuntimeError(msg)
+            
+            logger.info(f"[{job_id}] Starting main scraping task")
+            
+            # This is the main work
+            result = await scraper.start_scraping_job(
+                job_id=job_id,
+                city=city,
+                category=category,
+                max_items=max_items,
+                download_images=download_images,
+                min_price=min_price,
+                max_price=max_price,
+                min_deposit=min_deposit,
+                max_deposit=max_deposit,
+                min_rent=min_rent,
+                max_rent=max_rent,
+                min_price_per_meter=min_price_per_meter,
+                max_price_per_meter=max_price_per_meter,
+                min_area=min_area,
+                max_area=max_area,
+                min_rooms=min_rooms,
+                max_rooms=max_rooms,
+                has_images=has_images,
+                has_elevator=has_elevator,
+                has_parking=has_parking,
+                has_storage=has_storage,
+                has_balcony=has_balcony,
+                advertiser_type=advertiser_type,
+                max_age_hours=max_age_hours,
+                posted_date=posted_date,
+                rotate_every=rotate_every,
+                urls=urls,
+            )
+            
+            logger.info(f"[{job_id}] Job completed: {result.new_items} new, {result.failed_items} failed, Status={result.status}")
+            
+        except Exception as e:
+            logger.exception(f"[{job_id}] Error during scraping: {e}")
+            
+            # Attempt to mark job as failed in database
+            try:
+                result = await session.execute(
+                    select(ScrapingJob).where(ScrapingJob.job_id == job_id)
+                )
+                job = result.scalar_one_or_none()
+                if job:
+                    job.status = "failed"
+                    job.error_message = str(e)[:500]
+                    job.completed_at = datetime.now()
+                    await session.commit()
+                    logger.info(f"[{job_id}] Updated job status to failed in database")
+            except Exception as db_e:
+                logger.error(f"[{job_id}] Could not update job in database: {db_e}")
+        
+        finally:
+            # Close and cleanup scraper
+            if scraper:
+                try:
+                    await scraper.close()
+                    logger.info(f"[{job_id}] Scraper closed")
+                except Exception as e:
+                    logger.error(f"[{job_id}] Error closing scraper: {e}")
+            
+            # Close session
+            try:
+                await session.close()
+                logger.info(f"[{job_id}] Session closed")
+            except Exception as e:
+                logger.error(f"[{job_id}] Error closing session: {e}")
+    
+    except Exception as e:
+        logger.exception(f"[{job_id}] Fatal error in background task: {e}")
+    
+    finally:
+        # Dispose engine
+        if engine:
+            try:
+                await engine.dispose()
+                logger.info(f"[{job_id}] Engine disposed")
+            except Exception as e:
+                logger.error(f"[{job_id}] Error disposing engine: {e}")
+        
+        # A switch nobody got to belongs to a run that has ended.
+        try:
+            from app.scraper import otp_store as _os
+            _os.take_switch(job_id)
+        except Exception:
+            pass
+
+        # Cleanup tracking
+        if job_id in active_tasks:
+            del active_tasks[job_id]
+            logger.info(f"[{job_id}] Removed from active tasks")
+        
+        logger.info(f"[{job_id}] Background task completed")
+
+
+@router.post("/start", response_model=ScrapingJobResponse, dependencies=[Depends(require_verified_phone)])
+async def start_scraping_job(
+    job_config: ScrapingJobCreate,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Start a new scraping job"""
+    return await _launch_job(job_config, background_tasks, db, current_user)
+
+
+@router.post("/jobs/{job_id}/resume", response_model=ScrapingJobResponse, dependencies=[Depends(require_verified_phone)])
+async def resume_scraping_job(
+    job_id: str,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Continue a run that stopped — a restart, a cancel, a failure.
+
+    A new run with the old run's exact settings, linked back to it. New rather
+    than revived on purpose: the old row's counters and log are the record of
+    what happened, and a run that carries on inside them would blur where the
+    first one ended. Continuing is what property_exists already does — every
+    listing the earlier run saved with a number is skipped, every one it did
+    not is tried again — so the second run starts where the first one left
+    off without either of them having to remember a position.
+    """
+    from app.services import job_log
+
+    job_uuid = await _job_uuid_from(job_id, db)
+    job = (await db.execute(
+        select(ScrapingJob).where(ScrapingJob.job_id == job_uuid))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status in ("running", "paused", "pending"):
+        raise HTTPException(status_code=409, detail="این اسکرپ هنوز در حال اجراست")
+    if not job.config:
+        raise HTTPException(
+            status_code=409,
+            detail="این اسکرپ پیش از افزوده‌شدن «ادامه» اجرا شده و تنظیماتش ذخیره نشده — "
+                   "با همان فیلترها یک اسکرپ تازه شروع کنید")
+
+    cfg = dict(job.config)
+    owner = cfg.pop("owner_user_id", None)
+    if owner and current_user and current_user.id != owner \
+            and (current_user.role or "") not in ("root", "super_admin"):
+        raise HTTPException(status_code=403, detail="این اسکرپ را کاربر دیگری شروع کرده است")
+
+    # The continuation runs AS the run's owner, like a schedule does. When
+    # root pressed «ادامه» on a colleague's run it relaunched as root — with
+    # root's numbers, and as root's run from then on.
+    run_as = current_user
+    if owner and current_user and current_user.id != owner:
+        run_as = (await db.execute(select(User).where(User.id == owner))).scalar_one_or_none()
+        if run_as is None or not run_as.is_active:
+            raise HTTPException(status_code=409,
+                                detail="صاحب این اسکرپ دیگر فعال نیست — ادامه ممکن نیست")
+        # The route checked the caller's number; the run is the owner's.
+        from app.auth.dependencies import phone_gate_reason
+        why = await phone_gate_reason(run_as, db)
+        if why:
+            raise HTTPException(status_code=409,
+                                detail=f"شمارهٔ موبایل صاحب این اسکرپ تأیید نشده است — {why}")
+
+    config = ScrapingJobCreate(**{k: v for k, v in cfg.items()
+                                  if k in ScrapingJobCreate.model_fields})
+    resp = await _launch_job(config, background_tasks, db, run_as,
+                             resumed_from=job.job_id, interactive=False)
+    await job_log.record(
+        resp.job_id, job_log.START,
+        f"ادامهٔ اسکرپ {str(job.job_id)[:8]} — آگهی‌های ذخیره‌شدهٔ آن رد می‌شوند",
+        resumed_from=str(job.job_id))
+    return resp
+
+
+async def _launch_job(
+    job_config: ScrapingJobCreate,
+    background_tasks: Optional[BackgroundTasks],
+    db: AsyncSession,
+    current_user: Optional[User],
+    resumed_from=None,
+    interactive: bool = True,
+) -> ScrapingJobResponse:
+    """Validate, record and start one run. Shared by start and resume so the
+    two cannot drift — a resume that skipped a check the start makes would be
+    the side door.
+
+    `interactive` is somebody pressing «شروع» now. A resume or a schedule
+    replays a config saved earlier, and a number switched off since then
+    must not stop it at the door with «choose خودکار» that nobody can act on
+    — it falls back to «خودکار», and the run says so."""
+    
+    fell_back_from = None
+    active = {k: v for k, v in job_config.model_dump().items() if v is not None and k not in ('city', 'category', 'max_items', 'download_images', 'divar_phone')}
+    logger.info(f"Scraping job request — city={job_config.city} category={job_config.category} max_items={job_config.max_items} images={job_config.download_images} filters={active}")
+    
+    # Validate city and category — unless the run is an explicit list of
+    # listings, where they are only labels and the ads say what they are.
+    if job_config.urls:
+        cleaned = [u for u in job_config.urls if isinstance(u, str) and "divar.ir/v/" in u]
+        if not cleaned:
+            raise HTTPException(status_code=400, detail="هیچ لینک آگهی معتبری داده نشد")
+        job_config.urls = cleaned[:500]
+    elif job_config.city not in CITIES:
+        logger.error(f"Invalid city: {job_config.city}")
+        raise HTTPException(status_code=400, detail=f"Invalid city: {job_config.city}")
+    
+    if not job_config.urls and job_config.category not in CATEGORIES:
+        logger.error(f"Invalid category: {job_config.category}")
+        raise HTTPException(status_code=400, detail=f"Invalid category: {job_config.category}")
+    
+    # A number named explicitly has to be the caller's. The pool filter
+    # covers rotation, but a run that starts ON a given number never consults
+    # the pool for its first account — so this is where somebody else's
+    # session would otherwise be handed straight to the browser.
+    # Root included: seeing every session is for reassigning them, not for
+    # scraping on somebody else's number and spending their reveals.
+    if job_config.divar_phone and current_user:
+        from app.models.cookie import Cookie as _Cookie
+        _digits = "".join(ch for ch in str(job_config.divar_phone) if ch.isdigit())
+        owned = (await db.execute(
+            select(_Cookie).where(_Cookie.owner_user_id == current_user.id)
+        )).scalars().all()
+        mine = next((c for c in owned
+                     if "".join(ch for ch in str(c.phone_number) if ch.isdigit()) == _digits),
+                    None)
+        if mine is None:
+            raise HTTPException(
+                status_code=403,
+                detail="این شمارهٔ دیوار به حساب کاربری شما تعلق ندارد")
+        # Yours, but switched off: the owner said this SIM is out of reach,
+        # and a run started on it would send its first code nowhere.
+        if mine.is_enabled is False:
+            if interactive:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"شمارهٔ {mine.phone_number} خاموش است — روشنش کنید یا «خودکار» را انتخاب کنید")
+            logger.info(f"[launch] saved number {mine.phone_number} is switched off — running on «خودکار»")
+            fell_back_from = mine.phone_number
+            job_config.divar_phone = None
+
+    # Check for existing running jobs
+    result = await db.execute(
+        select(ScrapingJob).where(ScrapingJob.status == "running")
+    )
+    running_jobs = result.scalars().all()
+    
+    if len(running_jobs) >= 3:
+        logger.warning(f"Too many running jobs: {len(running_jobs)}")
+        raise HTTPException(
+            status_code=429,
+            detail="Too many running jobs. Please wait for existing jobs to complete."
+        )
+    
+    # Create job record. The config goes on the row so the run can be
+    # continued later: «ادامه» has to know what the run was, and the log's
+    # START line only says that it began.
+    job = ScrapingJob(
+        status="pending",
+        divar_phone=job_config.divar_phone or None,
+        created_at=datetime.now(),
+        config={**job_config.model_dump(),
+                "owner_user_id": current_user.id if current_user else None},
+        resumed_from=resumed_from,
+    )
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+
+    job_id = str(job.job_id)
+    logger.info(f"Created scraping job: {job_id} (divar_phone={job_config.divar_phone or 'auto'})")
+
+    # A fresh job re-enables OTP prompts for itself (a previous dismissal
+    # shouldn't silently suppress phone extraction on the next run). Scoped to
+    # this job so starting one scrape does not lift a dismissal the user just
+    # made on another one that is still running.
+    from app.scraper import otp_store
+    otp_store.reset_cancel(job_id)
+    if fell_back_from:
+        from app.services import job_log as _jl
+        await _jl.record(job_id, _jl.SESSION,
+                         f"شمارهٔ ذخیره‌شدهٔ {fell_back_from} خاموش است — اجرا با «خودکار» انجام می‌شود",
+                         level="warning", phone=fell_back_from)
+
+    # Store a placeholder to track active jobs
+    active_tasks[job_id] = {"status": "starting", "city": job_config.city, "category": job_config.category}
+
+    # From a request, the job runs after the response goes out; from the
+    # scheduler there is no request, and the loop is the same one, so a task
+    # on it is the same thing.
+    _spawn = background_tasks.add_task if background_tasks is not None else \
+        (lambda fn, *a: asyncio.create_task(fn(*a)))
+    _spawn(
+        run_scraping_job,
+        job_id,
+        job_config.city,
+        job_config.category,
+        job_config.max_items,
+        job_config.download_images,
+        settings.database_url,
+        job_config.divar_phone or None,
+        job_config.min_price,
+        job_config.max_price,
+        job_config.min_deposit,
+        job_config.max_deposit,
+        job_config.min_rent,
+        job_config.max_rent,
+        job_config.min_price_per_meter,
+        job_config.max_price_per_meter,
+        job_config.min_area,
+        job_config.max_area,
+        job_config.min_rooms,
+        job_config.max_rooms,
+        job_config.has_images,
+        job_config.has_elevator,
+        job_config.has_parking,
+        job_config.has_storage,
+        job_config.has_balcony,
+        job_config.advertiser_type,
+        job_config.max_age_hours,
+        job_config.posted_date,
+        job_config.rotate_every,
+        current_user.id if current_user else None,
+        job_config.urls,
+    )
+    
+    logger.info(f"Started background task for job {job_id}")
+    
+    return ScrapingJobResponse(
+        id=job.id,
+        job_id=job_id,
+        divar_phone=job.divar_phone,
+        status="pending",
+        created_at=job.created_at
+    )
+
+
+# ── Schedules: the form, saved with an hour ──────────────────────────────────
+#
+# Scoped like Divar sessions: a person sees and edits their own; root and
+# super_admin see everyone's, because somebody has to be able to switch off a
+# schedule whose owner is on holiday. A run always fires AS the owner.
+
+class ScheduleIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    config: dict
+    hour: int = Field(8, ge=0, le=23)
+    minute: int = Field(0, ge=0, le=59)
+    enabled: bool = True
+
+
+class ScheduleEdit(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    hour: Optional[int] = Field(None, ge=0, le=23)
+    minute: Optional[int] = Field(None, ge=0, le=59)
+    enabled: Optional[bool] = None
+
+
+def _sees_every_schedule(user) -> bool:
+    return (getattr(user, "role", "") or "") in ("root", "super_admin")
+
+
+async def _my_schedule(db, user, schedule_id: int):
+    from app.models.scrape_schedule import ScrapeSchedule
+    q = select(ScrapeSchedule).where(ScrapeSchedule.id == schedule_id)
+    if not _sees_every_schedule(user):
+        q = q.where(ScrapeSchedule.owner_user_id == user.id)
+    row = (await db.execute(q)).scalars().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="زمان‌بندی‌ای با این شناسه ندارید")
+    return row
+
+
+def _schedule_view(row, owners: dict) -> dict:
+    d = row.to_dict()
+    d["owner_name"] = owners.get(row.owner_user_id)
+    cfg = d["config"] or {}
+    d["city_name"] = (CITIES.get(cfg.get("city")) or {}).get("name", cfg.get("city"))
+    d["category_name"] = (CATEGORIES.get(cfg.get("category")) or {}).get("name", cfg.get("category"))
+    return d
+
+
+@router.get("/schedules")
+async def list_schedules(db: AsyncSession = Depends(get_db),
+                         current_user: User = Depends(get_current_user)):
+    from app.models.scrape_schedule import ScrapeSchedule
+    q = select(ScrapeSchedule).order_by(ScrapeSchedule.hour, ScrapeSchedule.minute, ScrapeSchedule.id)
+    if not _sees_every_schedule(current_user):
+        q = q.where(ScrapeSchedule.owner_user_id == current_user.id)
+    rows = (await db.execute(q)).scalars().all()
+    owners = {}
+    ids = {r.owner_user_id for r in rows}
+    if ids:
+        owners = {u.id: (u.full_name or u.username) for u in (await db.execute(
+            select(User).where(User.id.in_(ids)))).scalars().all()}
+    return {"schedules": [_schedule_view(r, owners) for r in rows],
+            "can_see_all": _sees_every_schedule(current_user)}
+
+
+@router.post("/schedules", dependencies=[Depends(require_verified_phone)])
+async def create_schedule(data: ScheduleIn, db: AsyncSession = Depends(get_db),
+                          current_user: User = Depends(get_current_user)):
+    """Save the form as a daily run. Validated the way a run is: the config
+    has to be one the scraper would accept today, not at 08:00 tomorrow."""
+    from app.models.scrape_schedule import ScrapeSchedule
+    from app.services.scrape_scheduler import config_for_run, next_occurrence
+    try:
+        cfg = ScrapingJobCreate(**config_for_run(data.config)).model_dump(exclude_none=True)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"تنظیمات اسکرپ معتبر نیست: {e}")
+    if cfg.get("city") not in CITIES or cfg.get("category") not in CATEGORIES:
+        raise HTTPException(status_code=400, detail="شهر یا دسته‌بندی معتبر نیست")
+    row = ScrapeSchedule(
+        owner_user_id=current_user.id, name=data.name.strip(), config=cfg,
+        hour=data.hour, minute=data.minute, enabled=data.enabled,
+        next_run_at=next_occurrence(data.hour, data.minute),
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    logger.info(f"[schedule] {current_user.username} saved «{row.name}» at {row.hour:02d}:{row.minute:02d}")
+    return _schedule_view(row, {current_user.id: current_user.full_name or current_user.username})
+
+
+@router.patch("/schedules/{schedule_id}")
+async def edit_schedule(schedule_id: int, data: ScheduleEdit,
+                        db: AsyncSession = Depends(get_db),
+                        current_user: User = Depends(get_current_user)):
+    from app.services.scrape_scheduler import next_occurrence
+    row = await _my_schedule(db, current_user, schedule_id)
+    if data.name is not None:
+        row.name = data.name.strip() or row.name
+    if data.hour is not None:
+        row.hour = data.hour
+    if data.minute is not None:
+        row.minute = data.minute
+    if data.enabled is not None:
+        row.enabled = data.enabled
+    # Any change re-arms the clock, so a time edited to «in five minutes»
+    # fires in five minutes and not at yesterday's hour tomorrow.
+    row.next_run_at = next_occurrence(row.hour, row.minute)
+    await db.commit()
+    await db.refresh(row)
+    return _schedule_view(row, {})
+
+
+@router.delete("/schedules/{schedule_id}")
+async def delete_schedule(schedule_id: int, db: AsyncSession = Depends(get_db),
+                          current_user: User = Depends(get_current_user)):
+    row = await _my_schedule(db, current_user, schedule_id)
+    await db.delete(row)
+    await db.commit()
+    return {"success": True}
+
+
+@router.post("/schedules/{schedule_id}/run", dependencies=[Depends(require_verified_phone)])
+async def run_schedule_now(schedule_id: int, db: AsyncSession = Depends(get_db),
+                           current_user: User = Depends(get_current_user)):
+    """Fire it now, as its owner — the same path the clock takes, so what
+    you see here is what 08:00 will do."""
+    from app.services.scrape_scheduler import fire
+    row = await _my_schedule(db, current_user, schedule_id)
+    res = await fire(row, db)
+    await db.refresh(row)
+    return {**res, "schedule": _schedule_view(row, {})}
+
+
+@router.get("/jobs", response_model=ScrapingJobList)
+async def get_scraping_jobs(
+    status: Optional[str] = None,
+    category: Optional[str] = None,
+    limit: int = 20,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Get list of scraping jobs"""
+    from app.models.property import City, Category
+    query = select(ScrapingJob).order_by(ScrapingJob.created_at.desc())
+
+    if status:
+        query = query.where(ScrapingJob.status == status)
+    if category:
+        # Match nothing when the name does not resolve, rather than dropping the
+        # filter. Silently dropping it returned every job of every category —
+        # which is what «اجاره ویلا» did, because that category was missing from
+        # the table while the dropdown offered it. Collecting ids also handles a
+        # duplicate name, where scalar_one_or_none() would have raised.
+        cat_ids = (await db.execute(
+            select(Category.id).where(Category.name == category))).scalars().all()
+        query = query.where(ScrapingJob.category_id.in_(cat_ids) if cat_ids else false())
+
+    # Every staff role sees every run. The old per-phone narrowing applied
+    # to no role that can reach this router (visitors are refused at the
+    # gate) and fell open on an empty number — roadmap #3 — so it is gone
+    # rather than kept as a filter that filtered nothing.
+
+    query = query.limit(limit)
+    result = await db.execute(query)
+    jobs = result.scalars().all()
+
+    # id → name lookups so the UI can show/filter by city & category
+    city_map = {c.id: c.name for c in (await db.execute(select(City))).scalars().all()}
+    cat_map = {c.id: c.name for c in (await db.execute(select(Category))).scalars().all()}
+    # who started each run — the launch puts the owner on the config
+    owner_ids = {(j.config or {}).get("owner_user_id") for j in jobs} - {None}
+    owners = {u.id: (u.full_name or u.username) for u in (await db.execute(
+        select(User).where(User.id.in_(owner_ids)))).scalars().all()} if owner_ids else {}
+
+    return ScrapingJobList(
+        items=[ScrapingJobResponse(
+            id=j.id,
+            job_id=str(j.job_id),
+            city_id=j.city_id,
+            category_id=j.category_id,
+            city_name=city_map.get(j.city_id),
+            # An explicit-list run has no category row; its label is the
+            # kind of run it was («اسکرپ تکی», «بازاسکرپ»).
+            category_name=cat_map.get(j.category_id)
+                or ((j.config or {}).get("category") if (j.config or {}).get("urls") else None),
+            status=j.status,
+            total_pages=j.total_pages,
+            scraped_pages=j.scraped_pages,
+            total_items=j.total_items,
+            scraped_items=j.scraped_items,
+            new_items=j.new_items,
+            updated_items=j.updated_items,
+            failed_items=j.failed_items,
+            error_message=j.error_message,
+            progress=j.progress,
+            divar_count=j.divar_count,
+            resumed_from=str(j.resumed_from) if j.resumed_from else None,
+            can_resume=bool(j.config) and j.status in ("failed", "cancelled"),
+            divar_phone=j.divar_phone,
+            accounts_used=j.accounts_used or [],
+            owner_user_id=(j.config or {}).get("owner_user_id"),
+            owner_name=owners.get((j.config or {}).get("owner_user_id")),
+            started_at=j.started_at,
+            completed_at=j.completed_at,
+            created_at=j.created_at
+        ) for j in jobs],
+        total=len(jobs)
+    )
+
+
+async def _job_uuid_from(job_id: str, db: AsyncSession):
+    """Accept either the job UUID or the integer row id the panel also holds."""
+    try:
+        return uuid.UUID(job_id)
+    except ValueError:
+        job = (await db.execute(
+            select(ScrapingJob).where(ScrapingJob.id == int(job_id))
+        )).scalar_one_or_none() if job_id.isdigit() else None
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return job.job_id
+
+
+@router.get("/jobs/{job_id}/events")
+async def get_job_events(
+    job_id: str,
+    level: Optional[str] = None,
+    limit: int = 500,
+    db: AsyncSession = Depends(get_db)
+):
+    """What happened during one run, in order.
+
+    Exists because scraper.log cannot answer it: no line in that file carries a
+    job id, so two runs in a day interleave with no way to separate them, and
+    it rotates at 10 MB with seven days of retention — so the run somebody
+    wants to understand is often the one that has already aged out.
+
+    These rows are written by the scraper itself on its own connection, so a
+    run that dies still leaves its account of what it was doing.
+    """
+    from app.services import job_log
+
+    try:
+        job_uuid = uuid.UUID(job_id)
+    except ValueError:
+        # The panel also holds integer ids from the jobs table.
+        job = (await db.execute(
+            select(ScrapingJob).where(ScrapingJob.id == int(job_id))
+        )).scalar_one_or_none() if job_id.isdigit() else None
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+        job_uuid = job.job_id
+
+    rows = await job_log.events_for(db, job_uuid, limit=limit, level=level)
+    return {
+        "job_id": str(job_uuid),
+        "count": len(rows),
+        "items": [{
+            "id": r.id,
+            "level": r.level,
+            "stage": (r.details or {}).get("stage"),
+            "message": r.message,
+            "details": {k: v for k, v in (r.details or {}).items() if k != "stage"},
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        } for r in rows],
+    }
+
+
+@router.get("/jobs/{job_id}/skipped")
+async def get_job_skipped(
+    job_id: str,
+    reason: Optional[str] = None,
+    limit: int = 1000,
+    db: AsyncSession = Depends(get_db)
+):
+    """The listings this run saw and did not save, with their Divar links.
+
+    The finish line already says how many went and why — «۳۲ خارج از
+    دسته‌بندی، ۲ ودیعه، ۳ ناموفق» — but a count can only be checked for
+    arithmetic. This is the listings themselves, so they can be looked at and,
+    where the run was wrong to drop one, scraped again on their own.
+    """
+    from app.services import skipped_listings
+
+    job_uuid = await _job_uuid_from(job_id, db)
+    rows = await skipped_listings.for_job(db, job_uuid, limit=limit, reason=reason)
+    counts = await skipped_listings.counts_for_job(db, job_uuid)
+
+    from app.scraper.divar_scraper import DivarScraper
+    labels = DivarScraper._FILTER_LABELS_FA
+
+    return {
+        "job_id": str(job_uuid),
+        "count": len(rows),
+        # {bucket: {label, count}} — the panel groups by this without having
+        # to know the scraper's vocabulary.
+        "by_reason": {k: {"label": labels.get(k, k), "count": v}
+                      for k, v in sorted(counts.items(), key=lambda kv: -kv[1])},
+        "items": [{
+            "id": r.id,
+            "divar_id": r.divar_id,
+            "url": r.url,
+            "title": r.title,
+            "reason": r.reason,
+            "reason_label": labels.get(r.reason, r.reason),
+            "detail": r.detail,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        } for r in rows],
+    }
+
+
+@router.get("/jobs/{job_id}", response_model=ScrapingJobResponse)
+async def get_scraping_job(
+    job_id: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get scraping job status"""
+    
+    # Try to parse as UUID first
+    try:
+        job_uuid = uuid.UUID(job_id)
+        result = await db.execute(
+            select(ScrapingJob).where(ScrapingJob.job_id == job_uuid)
+        )
+    except ValueError:
+        # If not UUID, treat as internal id
+        try:
+            internal_id = int(job_id)
+            result = await db.execute(
+                select(ScrapingJob).where(ScrapingJob.id == internal_id)
+            )
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid job identifier")
+    
+    job = result.scalar_one_or_none()
+    
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    return ScrapingJobResponse(
+        id=job.id,
+        job_id=str(job.job_id),
+        city_id=job.city_id,
+        category_id=job.category_id,
+        status=job.status,
+        total_pages=job.total_pages,
+        scraped_pages=job.scraped_pages,
+        total_items=job.total_items,
+        scraped_items=job.scraped_items,
+        new_items=job.new_items,
+        updated_items=job.updated_items,
+        failed_items=job.failed_items,
+        error_message=job.error_message,
+        progress=job.progress,
+        divar_count=job.divar_count,
+        resumed_from=str(job.resumed_from) if job.resumed_from else None,
+        can_resume=bool(job.config) and job.status in ("failed", "cancelled"),
+        started_at=job.started_at,
+        completed_at=job.completed_at,
+        created_at=job.created_at
+    )
+
+
+# A job that has already stopped has nothing left to cancel. Everything else —
+# including «paused», which is what waiting for an SMS-OTP code looks like —
+# must be cancellable: that state can last minutes and the dashboard offers the
+# stop button for it, so refusing anything but "running" left the user pressing
+# a button that answered "Job is not running".
+_FINISHED_JOB_STATUSES = {"completed", "cancelled", "failed"}
+_STATUS_FA = {"completed": "تکمیل شده", "cancelled": "لغو شده", "failed": "ناموفق"}
+
+
+@router.post("/jobs/{job_id}/cancel")
+async def cancel_scraping_job(
+    job_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Cancel a scraping job that has not finished yet.
+
+    The run's owner, or root/super_admin — the same rule as deleting one.
+    It used to take anybody with the scraper permission, so one person could
+    stop every colleague's run from the list.
+    """
+    result = await db.execute(
+        select(ScrapingJob).where(ScrapingJob.job_id == job_id)
+    )
+    job = result.scalar_one_or_none()
+
+    if not job:
+        raise HTTPException(status_code=404, detail="تسک یافت نشد")
+    owner = (job.config or {}).get("owner_user_id")
+    if user.role not in FULL_ACCESS_ROLES and owner not in (None, user.id):
+        raise HTTPException(status_code=403, detail="این تسک را کاربر دیگری اجرا کرده است")
+
+    if job.status in _FINISHED_JOB_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"این تسک قبلاً تمام شده است ({_STATUS_FA.get(job.status, job.status)})")
+
+    was = job.status
+    job.status = "cancelled"
+    job.completed_at = datetime.now()
+    await db.commit()
+
+    # If it was blocked on an SMS-OTP code, drop the request: the scraper wakes
+    # out of its wait on the cancelled status, and the prompt in the dashboard
+    # would otherwise sit there collecting a code nobody is listening for.
+    from app.scraper import otp_store
+    freed = otp_store.clear_job(job_id)
+
+    # Remove from active tasks tracking
+    # The scraper will check job status in the database and stop
+    if job_id in active_tasks:
+        del active_tasks[job_id]
+    logger.info(f"Job {job_id} marked for cancellation (was {was}, otp cleared={freed})")
+
+    return {"message": "Job cancelled successfully", "was": was, "otp_cleared": freed}
+
+
+class SwitchAccountIn(BaseModel):
+    # A number of the run owner's, or empty for «the next one of mine».
+    phone: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/jobs/{job_id}/switch-account", dependencies=[Depends(require_verified_phone)])
+async def switch_job_account(
+    job_id: str,
+    body: SwitchAccountIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Move a running scrape onto another of its owner's Divar numbers.
+
+    «وقتی با یک شماره در حال اسکرپ به مشکل خورد، بتوان شماره را در حین
+    اسکرپ عوض کرد و ادامه را با شمارهٔ جدید ادامه داد.»
+
+    The run does not stop and nothing is lost. The request is picked up at
+    the next safe point — between listings, or at once if the run is parked
+    on a code prompt for the current number — and the run carries on with
+    the new number from there, OTP prompts re-enabled for it.
+
+    The run's owner only, and only onto the owner's own numbers: a number
+    is its owner's, and a run is its owner's, whoever is looking at it.
+    """
+    from app.models.cookie import Cookie
+    from app.scraper import otp_store
+    from app.services import job_log
+
+    job_uuid = await _job_uuid_from(job_id, db)
+    job = (await db.execute(
+        select(ScrapingJob).where(ScrapingJob.job_id == job_uuid))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="تسک یافت نشد")
+    owner = (job.config or {}).get("owner_user_id")
+    if owner != user.id:
+        raise HTTPException(status_code=403,
+                            detail="فقط کسی که این اسکرپ را شروع کرده می‌تواند شماره‌اش را عوض کند")
+    if job.status not in ("running", "paused", "pending"):
+        raise HTTPException(status_code=409, detail="این اسکرپ در حال اجرا نیست")
+
+    _d = otp_store._digits
+    mine = [c for c in (await db.execute(
+        select(Cookie).where(Cookie.owner_user_id == user.id))).scalars().all()
+        if c.is_valid and c.is_enabled is not False and not c.identity_required_at]
+    current = _d(job.divar_phone)
+    target = None
+    if body.phone:
+        target = next((c for c in mine if _d(c.phone_number) == _d(body.phone)), None)
+        if target is None:
+            raise HTTPException(
+                status_code=403,
+                detail="این شماره از شماره‌های روشن و معتبر شما نیست")
+        if _d(target.phone_number) == current:
+            raise HTTPException(status_code=409, detail="اسکرپ همین حالا روی همین شماره است")
+        # One browser per number: a run already on it holds its profile, and
+        # the switch would fail with the old browser already closed.
+        busy = (await db.execute(select(ScrapingJob.job_id).where(
+            ScrapingJob.status.in_(("running", "paused")),
+            ScrapingJob.job_id != job.job_id,
+            ScrapingJob.divar_phone == target.phone_number))).first()
+        if busy:
+            raise HTTPException(
+                status_code=409,
+                detail=f"شمارهٔ {target.phone_number} همین حالا در اسکرپ دیگری ({str(busy[0])[:8]}) در حال استفاده است")
+    elif not any(_d(c.phone_number) != current for c in mine):
+        raise HTTPException(
+            status_code=409,
+            detail="شمارهٔ روشن و معتبر دیگری ندارید — اول یک شمارهٔ دیوار دیگر اضافه یا روشن کنید")
+
+    otp_store.request_switch(str(job.job_id), target.phone_number if target else None,
+                             by=user.id)
+    to = target.phone_number if target else "شمارهٔ بعدی شما"
+    await job_log.record(
+        str(job.job_id), job_log.SESSION,
+        f"درخواست تعویض شماره از {job.divar_phone or '—'} به {to} ثبت شد",
+        previous=job.divar_phone, requested=target.phone_number if target else None)
+    return {"success": True, "requested": target.phone_number if target else None,
+            "message": f"تعویض به {to} ثبت شد — در اولین فرصت انجام می‌شود"}
+
+
+@router.delete("/jobs/{job_id}")
+async def delete_scraping_job(
+    job_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Remove a finished run from the list, with its log and its skipped rows.
+
+    Test runs pile up in the list and there was no way to clear one, so the
+    only tidy-up available was a hand-written DELETE against production. The
+    listings a run brought in are not touched: nothing in properties points at
+    a job, so a run is only ever its own history.
+
+    A run still going is cancelled, not deleted — its scraper is mid-flight and
+    would keep writing rows against a job that no longer exists.
+    """
+    job = (await db.execute(
+        select(ScrapingJob).where(ScrapingJob.job_id == job_id))).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="تسک یافت نشد")
+
+    if job.status not in _FINISHED_JOB_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail="این تسک هنوز تمام نشده — اول لغوش کنید، بعد حذف")
+
+    owner = (job.config or {}).get("owner_user_id")
+    if user.role not in FULL_ACCESS_ROLES and owner not in (None, user.id):
+        raise HTTPException(status_code=403, detail="این تسک را کاربر دیگری اجرا کرده است")
+
+    from app.models.scraping_job import ScrapingLog, SkippedListing
+    # Both point at job_id with no cascade, so the children go first or the
+    # delete is refused by the database.
+    for child in (ScrapingLog, SkippedListing):
+        await db.execute(delete(child).where(child.job_id == job.job_id))
+    await db.delete(job)
+    await db.commit()
+    logger.info(f"Job {job_id} deleted by {user.username} (was {job.status})")
+    return {"success": True, "job_id": job_id}
+
+
+@router.get("/estimate")
+async def estimate_matching_posts(
+    city: str,
+    category: Optional[str] = None,
+    advertiser_type: Optional[str] = None,
+    has_images: Optional[bool] = None,
+    min_price: Optional[int] = None,
+    max_price: Optional[int] = None,
+    min_deposit: Optional[int] = None,
+    max_deposit: Optional[int] = None,
+    min_rent: Optional[int] = None,
+    max_rent: Optional[int] = None,
+    min_area: Optional[int] = None,
+    max_area: Optional[int] = None,
+    min_rooms: Optional[int] = None,
+    max_rooms: Optional[int] = None,
+    has_elevator: Optional[bool] = None,
+    has_parking: Optional[bool] = None,
+    has_storage: Optional[bool] = None,
+    min_price_per_meter: Optional[int] = None,
+    max_price_per_meter: Optional[int] = None,
+):
+    """How many ads Divar has for these filters, before scraping any of them.
+
+    The same number Divar prints above its own results. Costs one request,
+    where finding out by scraping costs opening every ad in the city.
+    """
+    from app.services import divar_count as dc
+
+    form = dc.build_form_data(
+        category,
+        advertiser_type=advertiser_type, has_images=has_images,
+        min_price=min_price, max_price=max_price,
+        min_deposit=min_deposit, max_deposit=max_deposit,
+        min_rent=min_rent, max_rent=max_rent,
+        min_area=min_area, max_area=max_area,
+    )
+    count, error = await dc.fetch_post_count(city, form)
+    # Filters Divar will not narrow on are still applied by the scraper after
+    # it opens each ad, so the real yield is at most this number.
+    ignored = dc.unsupported_filters(
+        min_rooms=min_rooms, max_rooms=max_rooms,
+        has_elevator=has_elevator, has_parking=has_parking, has_storage=has_storage,
+        min_price_per_meter=min_price_per_meter, max_price_per_meter=max_price_per_meter,
+    )
+    return {"count": count, "error": error, "applied_by_divar": sorted(form),
+            "applied_after_scrape": ignored}
+
+
+@router.get("/cities")
+async def get_available_cities():
+    """Get list of available cities for scraping"""
+    return [
+        {"slug": slug, "name": info["name"], "province": info["province"]}
+        for slug, info in CITIES.items()
+    ]
+
+
+@router.get("/categories")
+async def get_available_categories():
+    """Get list of available categories for scraping"""
+    return [
+        {"slug": slug, "name": info["name"], "type": info["type"]}
+        for slug, info in CATEGORIES.items()
+    ]
+
+
+from pydantic import BaseModel
+
+# ─── OTP passthrough endpoints ────────────────────────────────────────────────
+
+# ── whose Divar number is being asked about ─────────────────────────────────
+#
+# Anything a person has to do for their own Divar number is theirs, and is
+# shown to nobody else. These prompts name a phone number and ask for a code
+# texted to it, and they were served to every logged-in panel: a colleague's
+# number on your screen, a code you cannot have received, for a run that is
+# not yours. Same rule the sessions list already follows — root reassigns
+# everybody's numbers, root does not answer challenges on them.
+
+async def _owner_of_account(db, phones) -> dict:
+    """Digits of each Divar number → the user who owns that session."""
+    from app.scraper.otp_store import _digits
+    from app.models.cookie import Cookie
+    wanted = {_digits(p) for p in phones if _digits(p)}
+    if not wanted:
+        return {}
+    rows = (await db.execute(select(Cookie.phone_number, Cookie.owner_user_id))).all()
+    return {_digits(ph): uid for ph, uid in rows if _digits(ph) in wanted}
+
+
+async def _owner_of_job(db, job_ids) -> dict:
+    """job_id → the user who started it, for a number no session claims."""
+    ids = {str(j) for j in job_ids if j}
+    if not ids:
+        return {}
+    rows = (await db.execute(select(ScrapingJob.job_id, ScrapingJob.config)
+                             .where(ScrapingJob.job_id.in_(ids)))).all()
+    return {str(jid): (cfg or {}).get("owner_user_id") for jid, cfg in rows}
+
+
+def _is_mine(user, owner_id) -> bool:
+    """Owned by this person — or owned by nobody, in which case somebody with
+    the run of the place has to see it or the scraper waits on a prompt that
+    is on no screen at all."""
+    if owner_id is not None:
+        return owner_id == user.id
+    return (user.role or "") in FULL_ACCESS_ROLES
+
+
+async def _my_prompts(db, user, pending, identity):
+    """Narrow both lists to the numbers this person owns."""
+    from app.scraper.otp_store import _digits, job_of
+    phones = [p.get("phone_hint") for p in pending] + [i.get("phone") for i in identity]
+    by_phone = await _owner_of_account(db, phones)
+    by_job = await _owner_of_job(db, [job_of(p.get("key")) for p in pending])
+
+    def owner(phone, key=None):
+        # The number first — the prompt belongs to whoever owns it. The job
+        # only answers for a number no stored session claims.
+        got = by_phone.get(_digits(phone))
+        if got is None and key:
+            got = by_job.get(job_of(key))
+        return got
+
+    return ([p for p in pending if _is_mine(user, owner(p.get("phone_hint"), p.get("key")))],
+            [i for i in identity if _is_mine(user, owner(i.get("phone")))])
+
+
+async def _my_prompt_or_404(db, user, key: str):
+    """The pending prompt behind this key, if it is this person's to answer."""
+    from app.scraper import otp_store
+    mine, _ = await _my_prompts(db, user, otp_store.get_pending(), [])
+    got = next((p for p in mine if p.get("key") == key), None)
+    if not got:
+        # Deliberately the same answer as a key that does not exist: whether
+        # somebody else is waiting on a code is not this caller's business.
+        raise HTTPException(status_code=404, detail="No pending OTP request for this key")
+    return got
+
+
+@router.get("/otp-pending")
+async def get_otp_pending(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return jobs currently waiting for Divar SMS-OTP code.
+
+    Only the ones on this person's own Divar numbers. `timeout` and each
+    entry's `remaining` come from the server so the dashboard's countdown
+    cannot promise more time than the scraper will actually wait.
+    """
+    from app.scraper import otp_store
+    pending, identity = await _my_prompts(
+        db, current_user, otp_store.get_pending(),
+        # Accounts Divar wants identified — national ID, birth date. No
+        # code answers it; the panel opens a dialog naming the number.
+        otp_store.identity_required())
+    return {"forwarders": await _my_forwarders(db, current_user), "pending": pending,
+            "timeout": otp_store.wait_window(),
+            "identity_required": identity}
+
+
+class DivarLinkRequest(BaseModel):
+    url: str
+
+
+@router.post("/parse-link")
+async def parse_divar_link(body: DivarLinkRequest):
+    """Read a Divar search link back into the scrape form's own fields.
+
+    Deliberately a read, not a start: the answer fills the form so the filters
+    can be seen and corrected before anything runs. A link that quietly became
+    a running scrape would hide whichever half of it did not carry over.
+    """
+    from app.services.divar_link import parse_search_url
+
+    got = parse_search_url(body.url)
+    if got.get("error"):
+        raise HTTPException(status_code=422, detail=got["error"])
+    return got
+
+
+class OtpSubmitRequest(BaseModel):
+    code: str
+
+
+@router.post("/otp/{key:path}")
+async def submit_otp_code(
+    key: str, body: OtpSubmitRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Submit SMS-OTP code that the browser is waiting for.
+
+    The code was texted to somebody's own phone, so only they can have it —
+    and only they can spend the account's attempts on a wrong guess.
+    """
+    from app.scraper import otp_store
+    await _my_prompt_or_404(db, current_user, key)
+    ok = otp_store.submit(key, body.code.strip())
+    if not ok:
+        raise HTTPException(status_code=404, detail="No pending OTP request for this key")
+    return {"success": True}
+
+
+# ── automatic OTP intake from a phone-side SMS forwarder ───────────────────
+#
+# A phone with the Divar SIM runs a forwarder app. Every SMS from sender
+# «Divar» is POSTed here within seconds, signed with a shared secret. The code
+# is handed to the waiting extractor exactly as a hand-typed one would be —
+# same otp_store.submit, same event — so the browser types it without anybody
+# opening the panel. Manual entry keeps working; this is a faster path onto
+# the same rail, not a replacement.
+
+_PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_CODE_RE = re.compile(r"Code:\s*(\d{6})")
+_ANY6_RE = re.compile(r"(?<!\d)(\d{6})(?!\d)")
+
+
+def extract_otp_code(text: Optional[str]) -> Optional[str]:
+    """Six digits after «Code:», Persian digits normalised first. Falls back
+    to any standalone six-digit run — Divar's wording has moved before."""
+    t = (text or "").translate(_PERSIAN_DIGITS)
+    m = _CODE_RE.search(t) or _ANY6_RE.search(t)
+    return m.group(1) if m else None
+
+
+def detect_otp_kind(text: Optional[str]) -> Optional[str]:
+    """«اطلاعات تماس» is the contact-info challenge; «کد تایید» (either
+    spelling of the hamza) is a login code."""
+    t = (text or "").replace("أ", "ا").replace("ٔ", "")
+    if "اطلاعات تماس" in t:
+        return "contact"
+    if "کد تایید" in t or "کد تاييد" in t:
+        return "login"
+    return None
+
+
+def _inbound_secret() -> str:
+    return (getattr(settings, "otp_inbound_secret", "") or "").strip()
+
+
+async def _verify_forwarder(request: Request, raw: bytes, db=None,
+                            account: Optional[str] = None):
+    """Which phone is this, is it really that phone, and may it answer for
+    this Divar account.
+
+    X-Forwarder-Id names a device row and the check runs against THAT device's
+    own secret, so a phone can be revoked on its own and one person's handset
+    cannot answer another person's prompt. Without the header it falls back to
+    the single OTP_INBOUND_SECRET, which is what the phone configured before
+    any of this existed still sends.
+
+    Returns the ForwarderDevice, or None on the legacy path.
+    """
+    from app.services import forwarder as _fw
+
+    try:
+        device, _how = await _fw.authenticate(
+            db,
+            device_id=(request.headers.get("X-Forwarder-Id") or "").strip() or None,
+            raw=raw,
+            signature=(request.headers.get("X-Signature") or ""),
+            plain=(request.headers.get("X-OTP-Secret") or ""),
+            account=account,
+            legacy_secret=_inbound_secret(),
+        )
+        return device
+    except _fw.ForwarderAuthError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+async def _forwarder_rate_limit(request: Request, limit: int = 20) -> None:
+    """~20 requests a minute per source IP. A phone sends a handful an hour;
+    anything faster is a misconfigured retry loop or somebody probing."""
+    try:
+        from app.database import get_redis
+        r = await get_redis()
+        ip = request.client.host if request.client else "?"
+        key = f"otp_inbound:rl:{ip}"
+        n = await r.incr(key)
+        if n == 1:
+            await r.expire(key, 60)
+        if n > limit:
+            raise HTTPException(status_code=429, detail="too many requests")
+    except HTTPException:
+        raise
+    except Exception as e:
+        # Redis down must not turn the forwarder off.
+        logger.warning(f"[otp-inbound] rate limit unavailable: {e}")
+
+
+class OtpInbound(BaseModel):
+    kind: Optional[str] = None
+    account: Optional[str] = None
+    code: Optional[str] = None
+    text: Optional[str] = None
+    sim: Optional[str] = None
+    sentStamp: Optional[int] = None
+    receivedStamp: Optional[int] = None
+    battery: Optional[int] = None
+    network: Optional[str] = None
+
+
+def _mask_code(code: Optional[str]) -> str:
+    c = code or ""
+    return ("*" * max(len(c) - 2, 0)) + c[-2:] if c else ""
+
+
+@machine_router.post("/otp-inbound")
+async def otp_inbound(request: Request, db: AsyncSession = Depends(get_db)):
+    """A Divar SMS, forwarded from the phone that holds the SIM."""
+    from app.scraper import otp_store
+    from app.services import sms_log
+
+    raw = await request.body()
+    # Rate limit first: it needs no credentials and it is the cheapest check.
+    # Then PARSE, because per-device authentication has to know which Divar
+    # account the code claims to be for — a device may only answer for
+    # accounts its owner owns. Parsing is validation with no side effects, and
+    # nothing acts on the body until the signature below has passed.
+    await _forwarder_rate_limit(request)
+    try:
+        body = OtpInbound.model_validate_json(raw)
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"bad body: {type(e).__name__}")
+
+    now_ms = int(time.time() * 1000)
+    device = await _verify_forwarder(request, raw, db=db, account=body.account)
+
+    # `code` is trusted only if it IS a code. A stock forwarder that does not
+    # expand %Regex=…% sends the placeholder text itself, and handing that to
+    # the browser would type «%Regex=Code:\s*(\d{6})%» into Divar's modal.
+    _given = (body.code or "").translate(_PERSIAN_DIGITS).strip()
+    code = _given if (_given.isdigit() and 4 <= len(_given) <= 8) else extract_otp_code(body.text)
+    kind = body.kind if body.kind in ("contact", "login", "test") else detect_otp_kind(body.text)
+    ip = request.client.host if request.client else "?"
+    latency_ms = (now_ms - int(body.sentStamp)) if body.sentStamp else None
+    # How far the phone's clock sits from ours, measured from this same
+    # message. Recorded because it is the thing that silently breaks the
+    # staleness test below, and a number nobody can see is a fault nobody can
+    # find. Hours of it is a misconfigured clock, not drift.
+    clock_skew_ms = (now_ms - int(body.receivedStamp)) if body.receivedStamp else None
+    if clock_skew_ms is not None and abs(clock_skew_ms) > 6 * 3600 * 1000:
+        clock_skew_ms = None
+
+    matched = False
+    matched_key = "no_pending"
+    reason = None
+
+    if kind == "test":
+        reason = "test"
+    elif not code:
+        reason = "no_code_in_text"
+    elif kind == "login":
+        otp_store.put_login_code(body.account, code)
+        reason = "parked_for_login"
+    elif kind == "contact":
+        hit = otp_store.find_pending_for_account(body.account)
+        if not hit:
+            # Not a miss — an arrival ahead of the request. Park it; the
+            # scraper claims it the moment it opens one for this account.
+            if otp_store.park_early_code(body.account, code, body.sentStamp):
+                reason = "parked_early"
+            else:
+                reason = "no_pending_for_account"
+        else:
+            key, entry = hit
+            # A late FIRST code must not overwrite a fresh resend: the
+            # request's clock restarts on every resend, so a stamp older than
+            # it belongs to an SMS the extractor already gave up on.
+            #
+            # But sentStamp comes off the PHONE's clock and the server's is a
+            # different clock. A handset without time sync drifts, the drift
+            # only grows, and once it passes the slack EVERY code reads as
+            # stale — the forwarder keeps working perfectly and nothing it
+            # sends is ever used again. Reported as «after 5-6 times it stops».
+            #
+            # So measure the difference instead of trusting either clock:
+            # receivedStamp is when the phone saw the SMS and now_ms is when we
+            # saw the POST, and the gap between them is transit plus offset.
+            # Correcting by it keeps the test meaningful however far the phone
+            # has drifted. Transit inflates the correction slightly, which errs
+            # towards accepting a code — the right direction to err.
+            sent_ms = None
+            if body.sentStamp:
+                sent_ms = int(body.sentStamp) + (clock_skew_ms or 0)
+                # A clock hours out is not drift, it is set to the wrong year
+                # or a timezone bug. clock_skew_ms is already None for that,
+                # and with no correction available the stamp is not worth
+                # judging on — a live request and a six-digit code are.
+                if body.receivedStamp and clock_skew_ms is None:
+                    sent_ms = None
+            if sent_ms is not None and (sent_ms / 1000.0) < (entry["ts"] - 10):
+                reason = "stale_code"
+            elif otp_store.submit(key, code, sent_stamp_ms=body.sentStamp, source="forwarder"):
+                matched, matched_key, reason = True, key, "matched"
+            else:
+                reason = "already_answered"
+    else:
+        reason = "unknown_kind"
+
+    if device is not None:
+        from app.services import forwarder as _fw
+        # A delivery is the only proof the whole path works — a phone can
+        # heartbeat perfectly and never forward a code, which a wrong text
+        # filter does exactly. Recorded separately from «last seen».
+        await _fw.note_seen(db, device, delivered_code=bool(code))
+
+    await sms_log.record(
+        sms_log.INBOUND,
+        (f"کد {kind or '?'} از {otp_store._digits(body.account) or '؟'} — "
+         + ("به اسکرپر داده شد" if matched
+            else "زودتر از درخواست رسید — نگه داشته شد" if reason == "parked_early"
+            else f"استفاده نشد ({reason})")),
+        level="info" if matched or reason == "parked_early" or kind in ("login", "test") else "warning",
+        route="forwarder", actor=f"forwarder@{ip}",
+        account=otp_store._digits(body.account) or None, kind=kind,
+        code=_mask_code(code), sent_stamp=body.sentStamp, received_stamp=body.receivedStamp,
+        server_ms=now_ms, matched_key=matched_key, reason=reason, latency_ms=latency_ms,
+        clock_skew_ms=clock_skew_ms,
+        sim=body.sim, battery=body.battery, network=body.network,
+    )
+    logger.info(f"[otp-inbound] kind={kind} account={otp_store._digits(body.account)} "
+                f"{reason} latency_ms={latency_ms} clock_skew_ms={clock_skew_ms}")
+    return {"matched": matched, "kind": kind, "reason": reason, "latency_ms": latency_ms}
+
+
+class ForwarderHeartbeat(BaseModel):
+    account: Optional[str] = None
+    battery: Optional[int] = None
+    network: Optional[str] = None
+    version: Optional[str] = None
+
+
+_HB_TTL = 900          # a phone that has not spoken in 15 min is forgotten
+_HB_ONLINE = 600       # ...and reads as offline after 10
+
+
+@machine_router.post("/forwarder-heartbeat")
+async def forwarder_heartbeat(request: Request, db: AsyncSession = Depends(get_db)):
+    from app.scraper import otp_store
+    raw = await request.body()
+    await _forwarder_rate_limit(request)
+    try:
+        body = ForwarderHeartbeat.model_validate_json(raw)
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"bad body: {type(e).__name__}")
+    device = await _verify_forwarder(request, raw, db=db, account=body.account)
+    if device is not None:
+        from app.services import forwarder as _fw
+        await _fw.note_seen(db, device, battery=body.battery,
+                            network=body.network, version=body.version)
+    acct = otp_store._digits(body.account)
+    if not acct:
+        raise HTTPException(status_code=422, detail="account is required")
+    # Every SIM in the phone is alive when the phone is. The app reports one
+    # account per heartbeat, so on a dual-SIM phone the second number was
+    # never marked online — its code prompt said «گوشی آفلاین» about a phone
+    # that had checked in seconds earlier.
+    accts = [acct]
+    if device is not None:
+        accts += [otp_store._digits(p) for p in device.sims()
+                  if otp_store._digits(p) and otp_store._digits(p) != acct]
+    try:
+        from app.database import get_redis
+        r = await get_redis()
+        for a in accts:
+            await r.set(f"forwarder:{a}", json.dumps({
+                "account": a, "battery": body.battery, "network": body.network,
+                "version": body.version, "last_seen": time.time(),
+            }), ex=_HB_TTL)
+    except Exception as e:
+        logger.warning(f"[forwarder] heartbeat not stored: {e}")
+        raise HTTPException(status_code=503, detail="store unavailable")
+    return {"ok": True}
+
+
+async def list_forwarders() -> dict:
+    """{account: {online, battery, network, version, last_seen}}."""
+    out = {}
+    try:
+        from app.database import get_redis
+        r = await get_redis()
+        now = time.time()
+        async for k in r.scan_iter(match="forwarder:*"):
+            v = await r.get(k)
+            if not v:
+                continue
+            d = json.loads(v)
+            d["online"] = (now - float(d.get("last_seen") or 0)) < _HB_ONLINE
+            out[d.get("account")] = d
+    except Exception as e:
+        logger.debug(f"[forwarder] list unavailable: {e}")
+    return out
+
+
+async def _my_forwarders(db, user) -> dict:
+    """list_forwarders(), narrowed to the numbers this person may see: the
+    SIMs of their own phones and their own Divar numbers. Everybody's phones —
+    number, battery, network — were on every panel."""
+    from app.scraper.otp_store import _digits
+    from app.models.forwarder import ForwarderDevice
+    from app.models.cookie import Cookie
+    alive = await list_forwarders()
+    if (user.role or "") in FULL_ACCESS_ROLES:
+        return alive
+    mine = set()
+    for d in (await db.execute(select(ForwarderDevice).where(
+            ForwarderDevice.user_id == user.id))).scalars().all():
+        mine |= {_digits(p) for p in d.sims()}
+    for (ph,) in (await db.execute(select(Cookie.phone_number).where(
+            Cookie.owner_user_id == user.id))).all():
+        mine.add(_digits(ph))
+    return {k: v for k, v in alive.items() if _digits(k) in mine}
+
+
+@router.get("/forwarders")
+async def get_forwarders(db: AsyncSession = Depends(get_db),
+                         current_user: User = Depends(get_current_user)):
+    """Which of MY phones are forwarding, and whether each is alive."""
+    return {"forwarders": await _my_forwarders(db, current_user),
+            "online_after_seconds": _HB_ONLINE}
+
+
+@router.get("/login-code/{account}")
+async def take_login_code(
+    account: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """A forwarded LOGIN code parked for this account, consumed on read, so
+    the login form can fill itself in instead of the person re-typing what
+    the phone already sent. None if nothing arrived in the last 3 minutes.
+
+    Only for a number that is not somebody else's. It used to hand the code
+    to anyone with the scraper permission — and a Divar login code for the
+    root account's number, forwarded by root's own phone, was then all a
+    colleague needed to log that number in as theirs.
+    """
+    from app.scraper import otp_store
+    from app.api.routes.auth import number_owner
+    owner = await number_owner(db, account)
+    if owner is not None and owner != current_user.id:
+        return {"code": None}
+    return {"code": otp_store.take_login_code(account)}
+
+
+@router.post("/otp/{key}/resend")
+async def resend_otp_code(
+    key: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Ask Divar to send the code again, for a prompt that is still open.
+
+    The click happens in the parked browser — Divar's «ارسال مجدد» is on the
+    page it is sitting on — so this only raises the flag; the wait loop acts
+    on it within a couple of seconds and restarts the countdown.
+
+    Capped: every press is a real SMS Divar sends on the account's behalf —
+    which is why only the person who owns the account may press it.
+    """
+    from app.scraper import otp_store
+    await _my_prompt_or_404(db, current_user, key)
+    result = otp_store.ask_resend(key)
+    if not result.get("ok"):
+        raise HTTPException(status_code=409, detail=result.get("message"))
+    return result
+
+
+@router.post("/otp-cancel")
+async def cancel_otp(
+    key: Optional[str] = None, job_id: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Dismiss a pending OTP prompt.
+
+    A key clears that single prompt. Otherwise OTP is suppressed for the rest of
+    the run so the scraper stops blocking on every phone that needs a code —
+    scoped to one job when the caller can name it, because up to three scrapes
+    run at once and dismissing one prompt should not silently stop the others
+    collecting phone numbers.
+    """
+    from app.scraper import otp_store
+    if key:
+        await _my_prompt_or_404(db, current_user, key)
+        otp_store.clear(key)
+        return {"success": True, "cleared": 1}
+
+    # The key carries the job («{job_id}:{divar_id}»), so a dismissal aimed at
+    # one prompt can be scoped even when only the job is known.
+    #
+    # Without one it used to suppress every prompt on the server for fifteen
+    # minutes — one person closing a dialog stopped three other people's runs
+    # collecting phone numbers, with nothing on screen to say why. Dismissing
+    # reaches only this person's own runs now.
+    if job_id:
+        owner = (await _owner_of_job(db, [job_id])).get(str(job_id))
+        if not _is_mine(current_user, owner):
+            raise HTTPException(status_code=404, detail="تسک یافت نشد")
+        cleared = otp_store.cancel_all(job_id)
+        return {"success": True, "cleared": cleared, "suppressed": True, "scope": job_id}
+
+    mine, _ = await _my_prompts(db, current_user, otp_store.get_pending(), [])
+    jobs = {otp_store.job_of(p["key"]) for p in mine}
+    cleared = sum(otp_store.cancel_all(j) for j in jobs)
+    return {"success": True, "cleared": cleared,
+            "suppressed": True, "scope": ", ".join(sorted(jobs)) or "none"}
+
+
+class SingleScrapeRequest(BaseModel):
+    url: str
+
+@router.post("/scrape-single", dependencies=[Depends(require_verified_phone)])
+async def scrape_single_property(
+    request: SingleScrapeRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Scrape one listing — as a job of one.
+
+    This used to open a browser inside the HTTP request and answer «Failed
+    to scrape property» or «success» — and «success» meant a row was saved,
+    number or not, which is how a listing came back «با موفقیت اسکرپ شد»
+    with its phone column still reading «گرفته نشد». Inside a request there
+    was also nowhere for a code prompt to go: the panel's OTP dialog polls
+    jobs, and the request could not wait on it.
+
+    A job of one has everything a run has: the OTP dialog, the pacing, the
+    rotation, the log, the skipped-list bookkeeping, and a finish line that
+    says what happened. The panel shows it in the table like any other.
+    """
+    url = request.url
+    if "divar.ir/v/" not in url:
+        raise HTTPException(status_code=400, detail="Invalid Divar property URL")
+    cfg = ScrapingJobCreate(city="—", category="اسکرپ تکی", urls=[url], max_items=1,
+                            download_images=True)
+    return await _launch_job(cfg, background_tasks, db, current_user)
+
+
+class RescrapeRequest(BaseModel):
+    urls: List[str]
+    label: Optional[str] = None
+
+
+@router.post("/rescrape", dependencies=[Depends(require_verified_phone)])
+async def rescrape_listings(
+    body: RescrapeRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Open a given set of listings again, as one job.
+
+    «یه علامت رفرش کلی دقیقاً همین فیلد بدون شماره بذار وقتی اونو بزنم همه رو
+    اسکرپ کنه.» The skipped list already holds the links; this is that list
+    handed back as a run, so a person presses one button instead of thirty.
+    """
+    urls = [u for u in body.urls if isinstance(u, str) and "divar.ir/v/" in u]
+    if not urls:
+        raise HTTPException(status_code=400, detail="هیچ لینک آگهی معتبری داده نشد")
+    cfg = ScrapingJobCreate(city="—", category=body.label or "بازاسکرپ",
+                            urls=urls, max_items=len(urls), download_images=True)
+    return await _launch_job(cfg, background_tasks, db, current_user)
+
+
+@router.get("/active-tasks")
+async def get_active_tasks():
+    """Get list of currently active scraping tasks"""
+    return {
+        "active_count": len(active_tasks),
+        "task_ids": list(active_tasks.keys())
+    }

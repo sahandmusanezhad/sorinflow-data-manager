@@ -1,0 +1,101 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Virtual environments
+venv/
+.venv/
+.venv-*/
+env/
+.env_/
+ENV/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+
+# Data - sensitive / generated: Divar sessions, photos, nightly database snapshots
+/data/
+/dump.rdb
+
+# Debug screenshots
+debug_*.png
+
+# SSL certificates
+nginx/ssl/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+nosetests.xml
+coverage.xml
+*.cover
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker volumes / overrides
+docker-compose.override.yml
+
+# Claude
+.claude/settings.local.json
+
+# Kubernetes secrets (never commit)
+k8s/01-secrets.yaml
+
+# Deploy SSH keys (never commit)
+scripts/.deploy_keys/
+Downloads/
+
+# A database cluster, logs and settings kept beside the code for local work
+local/
+
+# ── Never commit these ───────────────────────────────────────────────────────
+# The patterns are deliberately broad: a leak costs far more than an ignored
+# file you actually wanted.
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+nginx/ssl/
+k8s/01-secrets.yaml
+k8s/*secret*.yaml
+docker-compose.override.yml
+.claude/settings.json
+.claude/launch.json
+.playwright-mcp/
+
+# sqlite files the test suites create in the repo root
+_*.db

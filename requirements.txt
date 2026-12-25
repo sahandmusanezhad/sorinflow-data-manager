@@ -1,0 +1,67 @@
+# FastAPI and ASGI
+# 0.109.0 carried PYSEC-2024-38 (ReDoS parsing multipart Content-Type) and
+# pulled in a starlette old enough to still have the form-parsing DoS and
+# request.url/Host-header bugs fixed across starlette 0.40-1.3.1 (PYSEC-2026-1943,
+# -1941, -161, -2281, -2280, -249, -248). starlette itself is not pinned here;
+# it comes in transitively at whatever this fastapi version requires.
+fastapi==0.141.1
+uvicorn[standard]==0.53.0
+# Starlette parses the login form with this. Kept current for CVE-2024-53981
+# (unbounded multipart allocation) — it is on an unauthenticated path.
+python-multipart==0.0.32
+# Signs and validates every dashboard JWT. 3.3.0 carried CVE-2024-33663
+# (algorithm confusion) and CVE-2024-33664 (decode DoS).
+python-jose[cryptography]==3.5.0
+# Password hashing. app/auth/jwt.py imports bcrypt directly; it used to arrive
+# only as a passlib[bcrypt] extra, so dropping the unused passlib would have
+# silently taken bcrypt with it and broken every login. Pinned in its own right.
+bcrypt==5.0.0
+
+# Database
+sqlalchemy[asyncio]==2.0.25
+asyncpg==0.29.0
+# Migration tooling. Unused so far — boot-time ALTERs do the work today — but
+# kept deliberately: alembic is the way out of that, and psycopg2 is the sync
+# driver it needs.
+alembic==1.13.1
+psycopg2-binary==2.9.9
+
+# Redis
+redis==5.0.1
+
+# Web Scraping
+playwright==1.41.0
+beautifulsoup4==4.12.3
+# Not imported anywhere, but BeautifulSoup(content, 'lxml') in divar_scraper.py
+# selects it by name — removing it would fail at runtime, not at import.
+lxml==6.1.2
+httpx==0.26.0
+socksio==1.0.0          # socks5:// proxies for the Telegram calls
+
+# Image Processing
+Pillow==12.3.0
+opencv-python==4.9.0.80
+
+# Numeric
+numpy==1.26.4
+
+# Data Processing
+# fastapi==0.141.1 requires pydantic>=2.9.0; bumped only to the earliest patch
+# release on that minor (2.9.2), not the current pydantic release.
+pydantic==2.9.2
+pydantic-settings==2.1.0
+
+# Utilities
+python-dotenv==1.2.3
+python-dateutil==2.8.2
+openpyxl==3.1.2
+
+# 2FA / TOTP
+pyotp==2.9.0
+
+# Logging
+loguru==0.7.2
+
+# Metrics — pure Python, no transitive dependencies, no network egress. Removed
+# earlier as unused; the /metrics endpoint is what it was always there for.
+prometheus-client==0.19.0
