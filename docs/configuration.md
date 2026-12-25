@@ -120,7 +120,7 @@ The nine that set the pace, from `SCRAPER_REVEAL_MIN_GAP_SECONDS` to
 |---|---|---|
 | `MAX_IMAGES_PER_PROPERTY` | `20` | Photos kept for one listing |
 | `MAX_IMAGE_BYTES` | `8388608` | The largest file, 8 MB |
-| `MAX_IMAGE_PIXELS` | `40000000` | The largest picture once it is opened |
+| `MAX_IMAGE_PIXELS` | `40000000` | The largest picture once it is opened. Counts for uploads as well |
 
 ### Background jobs
 

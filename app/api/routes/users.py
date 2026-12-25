@@ -888,23 +888,17 @@ async def upload_my_avatar(file: UploadFile = File(...),
     changes on every upload — which is also what makes a browser drop the
     cached old picture.
     """
-    import io
     import secrets
     from PIL import Image, ImageOps
+    from app.services.uploads import open_picture
 
     raw = await file.read(MAX_AVATAR_BYTES + 1)
     if len(raw) > MAX_AVATAR_BYTES:
         raise HTTPException(413, "حجم تصویر باید کمتر از ۵ مگابایت باشد")
     if not raw:
         raise HTTPException(400, "فایلی دریافت نشد")
-    try:
-        img = Image.open(io.BytesIO(raw))
-        img.load()
-        img = ImageOps.exif_transpose(img)
-        img = ImageOps.fit(img.convert("RGB"), (AVATAR_SIZE, AVATAR_SIZE),
-                           method=Image.LANCZOS, centering=(0.5, 0.5))
-    except Exception:
-        raise HTTPException(400, "فایل تصویر معتبر نیست (JPG یا PNG بفرستید)")
+    img = ImageOps.fit(open_picture(raw), (AVATAR_SIZE, AVATAR_SIZE),
+                       method=Image.LANCZOS, centering=(0.5, 0.5))
 
     token = secrets.token_hex(12)
     folder = _avatar_dir()

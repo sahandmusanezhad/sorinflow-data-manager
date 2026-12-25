@@ -1062,9 +1062,8 @@ async def delete_lead(lead_id: int, db: AsyncSession = Depends(get_db)):
 async def upload_lead_image(file: UploadFile = File(...)):
     """Store a lead photo (converted to JPEG) under data/images/manual."""
     import uuid as _uuid
-    import io as _io
     from pathlib import Path as _Path
-    from PIL import Image as _Image
+    from app.services.uploads import open_picture
 
     if not (file.content_type or "").startswith("image/"):
         raise HTTPException(status_code=400, detail="فقط فایل تصویری مجاز است")
@@ -1073,10 +1072,7 @@ async def upload_lead_image(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="حجم تصویر حداکثر ۸ مگابایت")
 
     # Always convert (webp/png/heic-ish) to JPEG for a universal format
-    try:
-        im = _Image.open(_io.BytesIO(raw)).convert("RGB")
-    except Exception:
-        raise HTTPException(status_code=400, detail="فایل تصویری معتبر نیست")
+    im = open_picture(raw)
 
     dest_dir = _Path(get_settings().images_path) / "manual"
     dest_dir.mkdir(parents=True, exist_ok=True)
