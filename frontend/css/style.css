@@ -425,6 +425,8 @@ option { background: var(--surface); color: var(--text); }
   transition: transform .2s;
 }
 .city-picker__trigger.open .caret { transform: rotate(180deg); }
+/* over the homes it stands beside boxes that a small screen makes taller */
+#section-properties .city-picker__trigger { height: 100%; }
 
 .city-picker__panel {
   position: absolute; top: calc(100% + 6px); right: 0; left: 0;
@@ -1195,13 +1197,6 @@ textarea.form-control { resize: vertical; }
   /* Tables */
   .table { font-size: .78rem; }
   .table > thead > tr > th, .table > tbody > tr > td { padding: .5rem .55rem; }
-
-  /* Fix property filter inline widths */
-  #section-properties .card-header input[style],
-  #section-properties .card-header select[style],
-  #section-properties .card-header div[style] { width: 100% !important; max-width: 100% !important; }
-  #section-properties .card-header .d-flex { flex-direction: column; }
-  #section-properties #filter-city-picker { width: 100% !important; }
 
   /* Fix scraper form */
   #section-scraper .col-md-4,
@@ -4033,13 +4028,34 @@ body.palette-open { overflow: hidden; }
     grid-template-columns: 1fr 1fr;
     gap: .45rem; width: 100%;
   }
-  #section-properties .card-header > .d-flex > * { width: auto !important; }
+  #section-properties .card-header > .d-flex > * { width: 100% !important; }
   #section-properties #search-properties { grid-column: 1 / -1; }
   #section-properties .card-header [onclick^="exportProperties"] { display: none; }
 
   /* The code is a fact like the others; on its own line above the title it
      cost a whole row to say four digits. */
   #section-properties .table td.pt-title { order: -1; }
+}
+
+/* From a tablet to a small laptop the six controls don't fit in one row: on a
+   tablet held upright they stood in a narrow column, and held sideways the last
+   one was left over. The two files go beside the title, and what one searches
+   with fills the row below. `contents` makes the group's children cells of the
+   header itself; .d-flex and the widths in the page are what !important is for. */
+@media (min-width: 721px) and (max-width: 1299px) {
+  #section-properties .card-header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  #section-properties .card-header > span { grid-area: 1 / 1 / 2 / 3; }
+  #section-properties .card-header > .d-flex:not(#rent-filters) { display: contents !important; }
+  #section-properties .card-header > .d-flex > * { width: 100% !important; align-self: stretch; }
+  #section-properties .card-header .btn { justify-content: center; }
+  #section-properties .card-header [onclick^="exportProperties"] { grid-row: 1; justify-self: end; width: auto !important; }
+  #section-properties #rent-filters:not(.d-none) {
+    display: grid !important; grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0 !important;
+  }
 }
 
 /* The three explanations in the call queue are worth reading once and cost
