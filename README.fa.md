@@ -1,9 +1,11 @@
 <div align="center" dir="rtl">
 
-<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/"><picture>
+<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/">
+<picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
 <img src="docs/readme/hero-light.webp" width="100%" alt="سورین‌فلو. خود پنل روی یک لپ‌تاپ و یک گوشی، روی میزی از سنگ مرمر، کنار قرارداد فروشِ امضاشده، خودکار و کلید خانه؛ پشت سرشان تهران و برج میلاد است و چراغی به شکل بی‌نهایت بالای لپ‌تاپ روشن است. زیر نام نوشته شده: از آگهی دیوار تا قرارداد.">
-</picture></a>
+</picture>
+</a>
 
 # سورین‌فلو
 
@@ -43,10 +45,12 @@
 
 </div>
 
-<a href="docs/readme/dashboard-dark.webp"><picture>
+<a href="docs/readme/dashboard-dark.webp">
+<picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/dashboard-dark.webp">
 <img src="docs/readme/dashboard-light.webp" width="100%" alt="داشبورد: سلام و احوال، چهار خط از کارهایی که امروز منتظرند، بعد آمار کلی، نمودار آگهی‌ها به تفکیک شهر و روند اسکرپ‌های اخیر">
-</picture></a>
+</picture>
+</a>
 
 <p align="center" dir="rtl"><sub><b>داشبورد</b> با کارهای منتظر شروع می‌شود: تماس‌های امروز، تطبیق‌هایی که کسی ندیده، قیمت‌هایی که پایین آمده و آگهی‌های تازه.</sub></p>
 

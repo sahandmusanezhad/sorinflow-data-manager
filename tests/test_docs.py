@@ -173,6 +173,15 @@ class TestEveryLinkGoesSomewhere:
         assert site in links, "the front page doesn't lead to the demo"
         assert links <= {site, site + "dashboard/", site + "portal/"}
 
+    @pytest.mark.parametrize("page", PAGES, ids=_name)
+    def test_a_picture_keeps_its_dark_version(self, page):
+        """GitHub ends a paragraph where a line starts with <source>. After
+        `<a href="…"><picture>` it shows an empty picture, then the light one in
+        both themes. A tag alone on its line starts a block, which stays whole."""
+        torn = [line[:100] for line in page.read_text(encoding="utf-8").split("\n")
+                if "<picture>" in line and "</picture>" not in line and line.strip() != "<picture>"]
+        assert not torn, "put <picture> on a line of its own:\n  " + "\n  ".join(torn)
+
     def test_no_picture_is_left_over(self):
         """Pictures are the heaviest thing in the repository."""
         used = {link.rsplit("/", 1)[-1] for page in PAGES for link in _links(page)}

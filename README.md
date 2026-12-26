@@ -1,9 +1,11 @@
 <div align="center">
 
-<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/"><picture>
+<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/">
+<picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
 <img src="docs/readme/hero-light.webp" width="100%" alt="SorinFlow. The real panel on a laptop and a phone, on a marble desk beside a signed sale contract, a pen and the keys of a home, with Tehran and the Milad Tower behind them. A light in the shape of the infinity sign glows above the laptop. The Persian line under the name reads: from a Divar ad to a contract.">
-</picture></a>
+</picture>
+</a>
 
 # SorinFlow
 
@@ -44,10 +46,12 @@ starts with [one command](#run-it) and comes with sample data.
 
 ## A tour
 
-<a href="docs/readme/dashboard-dark.webp"><picture>
+<a href="docs/readme/dashboard-dark.webp">
+<picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/dashboard-dark.webp">
 <img src="docs/readme/dashboard-light.webp" width="100%" alt="The dashboard: a greeting, then four lines of what is waiting today, then totals, a chart of listings by city and the trend of recent scrapes">
-</picture></a>
+</picture>
+</a>
 
 <p align="center"><sub><b>The dashboard</b> opens with what is waiting: calls to make, matches nobody has looked at, prices that dropped and ads that came in today.</sub></p>
 
