@@ -1,6 +1,7 @@
 """Shared pytest fixtures for SorinFlow tests."""
 import sys
 import os
+import shutil
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -9,6 +10,19 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # account with the published placeholder — which is what the suite's first
 # boot on an empty database would do. A throwaway of the suite's own instead.
 os.environ.setdefault("SUPER_ADMIN_PASSWORD", "test-suite-only-not-a-real-password")
+
+
+@pytest.fixture(scope="module")
+def chrome():
+    """Chrome, or the Chromium that came with Playwright. Without either, the tests that ask for it are skipped."""
+    from playwright.sync_api import Error, sync_playwright
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(executable_path=os.environ.get("CHROME") or shutil.which("google-chrome"))
+        except Error:
+            pytest.skip("neither Chrome nor Playwright's Chromium is installed here")
+        yield browser
+        browser.close()
 
 
 @pytest.fixture

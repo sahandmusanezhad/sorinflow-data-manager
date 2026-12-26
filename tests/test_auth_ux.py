@@ -288,6 +288,27 @@ class TestStylesExist:
                     ".remember-row", ".welcome-back"):
             assert cls in css, f"{cls} has no styles"
 
+    @pytest.mark.parametrize("theme", ["dark", "light"])
+    def test_a_message_has_the_colour_of_what_it_says(self, chrome, theme):
+        """An older rule for the same box painted all of them red: «رمز عبور تغییر کرد» as well."""
+        page = chrome.new_page()
+        page.set_content(f'<html data-theme="{theme}"><div class="login-card"><div id="login-error"></div></div></html>')
+        page.add_style_tag(path="frontend/css/style.css")
+        red, amber, green = [page.evaluate("""kind => {
+            const box = document.getElementById('login-error');
+            box.className = `auth-alert ${kind} show`;
+            const { color, backgroundColor } = getComputedStyle(box);
+            return [color, backgroundColor].map(it => it.match(/\\d+/g).slice(0, 3).map(Number));
+        }""", kind) for kind in ("err", "warn", "ok")]
+        page.close()
+        for r, g, b in red:
+            assert r > g and r > b
+        for r, g, b in amber:
+            assert r > g > b
+        for r, g, b in green:
+            assert g > r and g > b
+        assert len({tuple(words) for words, _ in (red, amber, green)}) == 3
+
     def test_focus_is_visible_for_keyboard_users(self):
         assert "focus-visible" in _read(CSS)
 

@@ -10,12 +10,9 @@ In the lists the columns stood as far apart as on a desk, so what gave way was
 the last one: the buttons of a row broke into two or three lines, or were past
 the edge of the card.
 """
-import os
-import shutil
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Error, sync_playwright
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 TABLETS = [744, 768, 800, 834, 900, 901, 912, 1024, 1112, 1180]   # held upright, then sideways; the menu stays open from 901
@@ -85,7 +82,7 @@ LINES = """cells => cells.map(selector => [...document.querySelectorAll(selector
 
 
 @pytest.fixture(scope="module")
-def panel():
+def panel(chrome):
     """The real page with its own scripts. The server behind it knows a row or three of each list and nothing else."""
     def answer(route):
         asked = route.request.url.partition("//panel.test/")[2].partition("?")[0]
@@ -96,18 +93,11 @@ def panel():
         else:
             route.abort()
 
-    with sync_playwright() as playwright:
-        chrome = os.environ.get("CHROME") or shutil.which("google-chrome")
-        try:
-            browser = playwright.chromium.launch(executable_path=chrome)
-        except Error:
-            pytest.skip("neither Chrome nor Playwright's Chromium is installed here")
-        page = browser.new_page()
-        page.route("**/*", answer)
-        page.goto("http://panel.test/index.html")
-        page.evaluate(SHOWN, list(LISTS.values()))
-        yield page
-        browser.close()
+    page = chrome.new_page()
+    page.route("**/*", answer)
+    page.goto("http://panel.test/index.html")
+    page.evaluate(SHOWN, list(LISTS.values()))
+    return page
 
 
 def at(page, width: int, look: str, *about):

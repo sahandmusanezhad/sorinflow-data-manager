@@ -241,16 +241,6 @@ option { background: var(--surface); color: var(--text); }
 }
 .login-input-wrap input::placeholder { color: var(--text-muted); }
 
-#login-error {
-  background: rgba(239,68,68,.12);
-  border: 1px solid rgba(239,68,68,.3);
-  color: #fca5a5;
-  border-radius: var(--r-sm);
-  padding: .6rem .9rem;
-  font-size: .82rem;
-  margin-bottom: 1rem;
-}
-
 .btn-login {
   width: 100%; padding: .75rem;
   background: linear-gradient(135deg, var(--accent), #818cf8);
@@ -1472,7 +1462,9 @@ body, #sidebar, .topbar, .card, .login-card {
 [data-theme="light"] .btn-logout           { color: #dc2626; }
 [data-theme="light"] .btn-danger           { color: #b91c1c; }
 [data-theme="light"] .btn-2fa              { color: #4f46e5; }
-[data-theme="light"] #login-error          { color: #b91c1c; }
+[data-theme="light"] .auth-alert.err       { color: #b91c1c; }
+[data-theme="light"] .auth-alert.warn      { color: #92400e; }
+[data-theme="light"] .auth-alert.ok        { color: #065f46; }
 
 /* Bootstrap close button: undo the dark-theme invert */
 [data-theme="light"] .btn-close { filter: none; opacity: .5; }
