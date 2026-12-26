@@ -59,4 +59,5 @@ Source → GitHub Actions**. A fork gets its own demo in the same way, at its ow
 - It saves nothing. A button that would save, send or delete says so instead.
 - It calls nobody. The phone numbers are invented, but one may belong to somebody, so
   links that would call, text or write to a person are stopped, and so are links to ads.
-- The AI search and the assistant need a language model. They answer that this is a demo.
+- The assistant, and the button that reads a customer's wish out of a sentence, need a
+  language model. They answer that this is a demo.

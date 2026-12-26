@@ -24,6 +24,13 @@
   color: #efeaff; background: #221a3f; border: 1px solid rgba(167, 139, 250, .5); box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
 }
 
+.demo-picture { display: block; box-sizing: border-box; max-width: 1280px; margin: 0 auto; padding: 0 6vw; }
+.demo-picture img { display: block; width: 100%; height: auto; filter: drop-shadow(0 2.5rem 5rem rgba(124, 92, 240, .32)); transition: scale .6s cubic-bezier(.22, 1, .36, 1); }
+.demo-picture:hover img { scale: 1.012; }
+.demo-picture:focus-visible { outline: none; }
+.demo-picture:focus-visible img { outline: 3px solid #a78bfa; outline-offset: 6px; border-radius: 1.5rem; }
+@media (prefers-reduced-motion: reduce) { .demo-picture img { transition: none; } }
+
 /* The demo isn't an app to install. */
 #pwa-hint { display: none !important; }
 

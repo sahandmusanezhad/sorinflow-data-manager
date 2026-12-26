@@ -17,6 +17,7 @@ os.environ.setdefault("LOGS_PATH", "/tmp")
 os.environ.setdefault("IMAGES_PATH", "/tmp")
 
 import pytest                                               # noqa: E402
+from PIL import Image                                       # noqa: E402
 
 from demo import build, questions, record                   # noqa: E402
 
@@ -167,8 +168,31 @@ def test_the_links_of_a_fork_lead_to_the_fork(site):
     landing = (site / "index.html").read_text(encoding="utf-8")
     assert f'href="{REPO}"' in landing and f'href="{REPO}/issues"' in landing
     metas = _Page(landing).metas
-    assert metas["og:url"] == SITE and metas["og:image"] == SITE + "og.png" and metas["robots"] == "noindex"
+    assert metas["og:url"] == SITE and metas["robots"] == "noindex"
     assert f'href="{REPO}/blob/main/docs/api.md"' in (site / "dashboard" / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_first_page_shows_the_program_and_the_picture_opens_it(site):
+    landing = (site / "index.html").read_text(encoding="utf-8")
+    link = re.search(r'</header>\s*<a class="demo-picture rv" href="dashboard/">(<img [^>]+>)</a>\s*<!-- ═══ product', landing)
+    assert link, "the picture belongs between the opening and the product"
+    picture = {k: v for k, v in re.findall(r'(\w+)="([^"]*)"', link[1])}
+    file = site / picture["src"]
+    assert file.read_bytes() == (ROOT / "docs" / "readme" / "hero-dark.webp").read_bytes()
+    with Image.open(file) as shown:
+        assert (int(picture["width"]), int(picture["height"])) == shown.size, "a wrong size makes the page jump while it loads"
+    assert "پنل" in picture["alt"] and len(picture["alt"]) > 40
+
+
+def test_a_pasted_link_shows_the_demo_and_not_the_company(site):
+    """The application's own card says sorinflow.com."""
+    metas = _Page((site / "index.html").read_text(encoding="utf-8")).metas
+    assert metas["og:image"] == metas["twitter:image"] == SITE + "demo/card.jpg"
+    assert not (site / "og.png").exists()
+    card = site / "demo" / "card.jpg"
+    assert card.stat().st_size < 300_000, "WhatsApp leaves a heavier picture out"
+    with Image.open(card) as shown:
+        assert (str(shown.width), str(shown.height)) == (metas["og:image:width"], metas["og:image:height"])
 
 
 def test_the_recording_is_published_without_what_only_the_check_needs(site):

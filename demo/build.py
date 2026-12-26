@@ -12,6 +12,8 @@ import shutil
 from pathlib import Path
 
 HERE = Path(__file__).parent
+HERO = HERE.parent / "docs" / "readme" / "hero-dark.webp"         # the README opens with it too
+HERO_SIZE = {"width": 2400, "height": 1350}
 SERVER_ONLY = ("landing.html", "portal.html", "index.html", "sw.js", "kvn-push-sw.js", "manifest.webmanifest", "og.png", "favicon.svg")
 
 STRIP = """
@@ -20,6 +22,10 @@ STRIP = """
   <span>آگهی‌ها، آدم‌ها و شماره‌ها ساختگی‌اند<i> و چیزی ذخیره نمی‌شود</i>.</span>
   <a href="{repo}" target="_blank" rel="noopener"><i>کد برنامه در </i>GitHub</a>
 </div>"""
+
+PICTURE = """</header>
+
+<a class="demo-picture rv" href="dashboard/"><img src="demo/hero.webp" width="{width}" height="{height}" alt="پنل سورین‌فلو روی یک لپ‌تاپ و یک گوشی، کنار یک قرارداد امضاشده و کلید خانه، روبه‌روی شب تهران و برج میلاد"></a>"""
 
 OPEN_SOURCE = """<section id="contact">
   <div class="eyebrow rv">OPEN SOURCE — متن‌باز</div>
@@ -75,8 +81,9 @@ def between(text: str, start: str, end: str, new: str) -> str:
 def landing(text: str, site: str, repo: str) -> str:
     text = between(text, '<script type="application/ld+json">', "</script>", "")            # a company and its phone
     text = between(text, '<section id="contact">', "</section>", OPEN_SOURCE.format(repo=repo))
+    text = swap(text, "</header>", PICTURE.format(**HERO_SIZE))
     text = re.sub(r'(<meta name="robots" content=")[^"]*', r"\1noindex", text, count=1)      # the listings are invented
-    text = swap(text, "https://sorinflow.com/og.png", f"{site}og.png", 2)
+    text = swap(text, "https://sorinflow.com/og.png", f"{site}demo/card.jpg", 2)
     text = swap(text, "https://sorinflow.com/", site, 2)                                     # canonical and og:url
     text = swap(text, '<span class="ph-url">sorinflow.com/dashboard</span>', '<span class="ph-url">sorinflow/dashboard</span>')
     text = swap(text, '<a class="pill ghost-hide" href="#contact">تماس</a>', '<a class="pill ghost-hide" href="#contact">متن‌باز</a>')
@@ -143,10 +150,10 @@ def build(frontend: Path, recording: Path, out: Path, site: str, repo: str) -> d
     _make_room(out)
 
     shutil.copytree(frontend, out / "dashboard", ignore=shutil.ignore_patterns(*SERVER_ONLY))
-    for name in ("favicon.svg", "og.png"):
-        shutil.copy(frontend / name, out)
+    shutil.copy(frontend / "favicon.svg", out)
     shutil.copytree(HERE / "images", out / "images" / "demo", ignore=shutil.ignore_patterns("*.md"))
     shutil.copytree(HERE / "browser", out / "demo")
+    shutil.copy(HERO, out / "demo" / "hero.webp")
     shutil.copytree(recording, out / "demo" / "data", ignore=shutil.ignore_patterns("pages", "expected.json"))
 
     def recorded(name: str) -> str:
