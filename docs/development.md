@@ -6,6 +6,7 @@ belongs in. The rules for sending a change are in
 
 - [Run it](#run-it)
 - [Run the tests](#run-the-tests)
+- [Build the live demo](#build-the-live-demo)
 - [Where a change belongs](#where-a-change-belongs)
 - [Add a database column](#add-a-database-column)
 - [Change a dependency](#change-a-dependency)
@@ -129,8 +130,23 @@ What the suite covers:
 | CRM | matching, the call queue, price watch, digest, calendar, filing |
 | AI agents | masking, the spending limit, wrong answers from a model, the assistant's tools |
 | Panel | every `onclick` has a function, escaping, no CDN, no browser dialogs, phone layout |
+| Live demo | no real address, person or secret in it, the filters written for the browser, every page's links |
 | Infrastructure | migrations, backup and restore, log redaction, the deploy workflow itself |
 | These pages | every setting and permission is documented, every link and diagram works |
+
+## Build the live demo
+
+The demo on GitHub Pages is the panel itself, with answers recorded from the application
+while an invented agency is in its database. [`demo/README.md`](../demo/README.md) has the
+commands. Most changes reach it by themselves. Three kinds need a line in `demo/` too:
+
+- **The panel asks the API for something new.** Add the address to `demo/questions.py`. The
+  suite fails until you do, and names it.
+- **A list gets a new filter or a new order.** Write the same rule in
+  `demo/browser/answers.js`. The workflow asks the application and the demo the same
+  questions, and publishes nothing while one answer differs.
+- **A page gets a link that starts with `/`.** On Pages the site lives in a folder, so
+  `demo/build.py` has to make the link relative. The suite fails until it does.
 
 ## Where a change belongs
 

@@ -1,0 +1,37 @@
+/* What the live demo adds to the pages: the strip that says so, the line on the
+   sign-in card, the message on pages that have none, and the 404 page. */
+.demo-strip {
+  position: relative; z-index: 60;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .1rem .9rem;
+  padding: .45rem 1rem;
+  font: 500 .82rem/1.9 var(--font-fa, 'Estedad', Tahoma, sans-serif);
+  color: #efeaff; background: linear-gradient(90deg, #0b4a5a, #3a2a86 45%, #6a2a86);
+}
+.demo-strip a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .3em; }
+.demo-strip i { font-style: normal; }
+@media (max-width: 600px) { .demo-strip { gap: 0 .5rem; padding: .35rem .5rem; font-size: .72rem; } .demo-strip i { display: none; } }
+[data-theme="light"] .demo-strip { color: #2a1a57; background: linear-gradient(90deg, #d3f4fa, #e6defe 45%, #fadffd); }
+
+.demo-door {
+  margin: 0 0 1rem; padding: .5rem .8rem; border-radius: 10px; text-align: center; font-size: .82rem; line-height: 1.9;
+  color: #d9ccff; background: rgba(167, 139, 250, .14); border: 1px solid rgba(167, 139, 250, .35);
+}
+[data-theme="light"] .demo-door { color: #4a2f9c; }
+
+.demo-note {
+  position: fixed; z-index: 9999; bottom: 1.2rem; left: 1rem; right: 1rem; max-width: 27rem; margin-inline: auto; padding: .8rem 1.1rem;
+  border-radius: 14px; text-align: center; font: 500 .9rem/1.9 var(--font-fa, 'Estedad', Tahoma, sans-serif);
+  color: #efeaff; background: #221a3f; border: 1px solid rgba(167, 139, 250, .5); box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+
+/* The demo isn't an app to install. */
+#pwa-hint { display: none !important; }
+
+@font-face { font-family: 'Estedad'; src: url('../dashboard/css/fonts/Estedad-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+.demo-lost {
+  display: grid; justify-items: center; align-content: center; gap: .6rem; min-height: 100vh; margin: 0; padding: 1.5rem; text-align: center;
+  font: 400 1rem/2 'Estedad', Tahoma, sans-serif; color: #e6e3f5; background: #07060d radial-gradient(60rem 30rem at 50% 0, #2a1a57, transparent);
+}
+.demo-lost h1, .demo-lost p { margin: 0; }
+.demo-lost nav { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; margin-top: 1rem; }
+.demo-lost a { padding: .45rem 1.2rem; border-radius: 99px; color: #efeaff; text-decoration: none; background: rgba(167, 139, 250, .18); border: 1px solid rgba(167, 139, 250, .4); }

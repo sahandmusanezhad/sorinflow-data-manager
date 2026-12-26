@@ -31,10 +31,12 @@ These pages are in Persian, like the panel itself.
 
 ## Design notes
 
-Written while four of the AI agents were being built. They explain why each one works the
-way it does. Where a note and the code disagree, the code is right.
+They explain why something works the way it does. Four were written while an AI agent was
+being built, one before the live demo was. Where a note and the code disagree, the code is
+right.
 
 - [The listing reader](design-notes/ai-listing-reader.md)
 - [The need parser](design-notes/ai-need-parser.md)
 - [Meaning search](design-notes/ai-embeddings.md)
 - [The photo tagger](design-notes/ai-photo-tagger.md)
+- [The live demo](design-notes/pages-demo.md)

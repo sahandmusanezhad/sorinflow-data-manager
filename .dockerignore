@@ -13,6 +13,8 @@ nginx/ssl/
 *.log
 .pytest_cache/
 tests/
+demo/
+_demo/
 docker-compose*.yml
 k8s/
 scripts/
