@@ -6,6 +6,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database import Base
 from datetime import datetime
+from typing import Optional
 
 
 class City(Base):
@@ -290,6 +291,18 @@ class Property(Base):
             data["deposit"] = self.deposit
             data["rent_price"] = self.rent_price
         return data
+
+
+def typed_serial(typed) -> Optional[int]:
+    """The کد ملک somebody typed, or None when it can't be one.
+
+    Search boxes take phone numbers as well, and eleven digits don't fit the
+    column: PostgreSQL answers that comparison with an error, not with no rows.
+    """
+    text = str(typed if typed is not None else "").strip()
+    if not text.isdecimal() or len(text) > 10:
+        return None
+    return int(text) if int(text) <= 2_147_483_647 else None
 
 
 async def allocate_serial_no(db) -> int:

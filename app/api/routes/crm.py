@@ -16,7 +16,7 @@ from loguru import logger
 from app.database import get_db
 from app.config import get_settings
 from app.models.lead import Lead
-from app.models.property import Property, allocate_serial_no
+from app.models.property import Property, allocate_serial_no, typed_serial
 from app.models.crm_models import (
     Contact, Deal, Note, Task, Reminder, SmsLog, Customer, DailyPerformance,
     ActivityLog, CalendarEvent, CustomerMatch, PriceAlert,
@@ -106,8 +106,8 @@ def _apply_lead_filters(
             Property.description.ilike(term),
         ]
         # the leads table shows کد ملک, so a bare number should find that lead
-        if raw.isdigit():
-            prop_filters.append(Property.serial_no == int(raw))
+        if (serial := typed_serial(raw)) is not None:
+            prop_filters.append(Property.serial_no == serial)
         prop_match = select(Property.id).where(
             Property.id == Lead.property_id,
             or_(*prop_filters),
@@ -2524,9 +2524,8 @@ async def _resolve_property_serial(db: AsyncSession, data: dict) -> None:
     if raw in (None, "", 0):
         data["property_id"] = None
         return
-    try:
-        serial = int(raw)
-    except (TypeError, ValueError):
+    serial = typed_serial(raw)
+    if serial is None:
         raise HTTPException(status_code=400, detail="کد ملک نامعتبر است")
     prop_id = (await db.execute(
         select(Property.id).where(Property.serial_no == serial))).scalar_one_or_none()
