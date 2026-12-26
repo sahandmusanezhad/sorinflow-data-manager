@@ -46,14 +46,16 @@ SERVER = {"api/properties": HOMES, "api/crm/leads": LEADS, "api/crm/customers": 
 LISTS = {"homes": "#properties-table", "leads": "#crm-leads-table", "customers": "#crm-customers-table", "contacts": "#contacts-table",
          "jobs": "#jobs-table", "proxies": "#proxies-table"}
 
-SHOWN = """async () => {
+SHOWN = """async lists => {
     await Promise.all([loadProperties(), loadLeads(), loadCustomers(), loadContacts(), loadJobs(), loadProxies()]);
     initCityPicker('filter-city-picker', [{ name: 'تهران', province: 'تهران' }], { valueId: 'filter-city' });
     document.getElementById('login-page')?.remove();
     document.head.insertAdjacentHTML('beforeend', `<style>
         *, ::before, ::after { transition: none !important; animation: none !important }
-        #main-app, .section-content, .tab-pane { display: block !important; opacity: 1 !important }
+        #main-app, .looked-at { display: block !important; opacity: 1 !important }
     </style>`);
+    for (const list of lists)       // the other pages stay closed: to lay them all out took twice the time
+        for (let e = document.querySelector(list); e; e = e.parentElement) if (e.matches('.section-content, .tab-pane')) e.classList.add('looked-at');
 }"""
 PLACES = """() => {
     const head = document.querySelector('#section-properties .card-header'), look = getComputedStyle(head), whole = head.getBoundingClientRect();
@@ -103,7 +105,7 @@ def panel():
         page = browser.new_page()
         page.route("**/*", answer)
         page.goto("http://panel.test/index.html")
-        page.evaluate(SHOWN)
+        page.evaluate(SHOWN, list(LISTS.values()))
         yield page
         browser.close()
 
@@ -163,8 +165,8 @@ class TestTheControlsOverTheHomes:
 
 class TestTheRowsOfAList:
 
-    @pytest.mark.parametrize("width", TABLETS)
     @pytest.mark.parametrize("name", LISTS)
+    @pytest.mark.parametrize("width", TABLETS)
     def test_the_buttons_stand_side_by_side_inside_the_card(self, panel, name, width):
         is_ = at(panel, width, ROWS, LISTS[name])
         assert len(is_["rows"]) in (1, 2, 3), "the panel didn't draw the rows"
