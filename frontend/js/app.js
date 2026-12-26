@@ -8847,13 +8847,13 @@ function openNewUserModal() {
 function renderUsers() {
     const tbody = document.getElementById('users-table');
     if (!tbody) return;
-    const q = (document.getElementById('users-search')?.value || '').trim().toLowerCase();
+    const q = _fold(document.getElementById('users-search')?.value);
     const role = document.getElementById('users-role-filter')?.value || '';
     const state = document.getElementById('users-state-filter')?.value || '';
     const rows = _usersAll.filter(u =>
         (!role || u.role === role) &&
         (!state || (state === 'active') === !!u.is_active) &&
-        (!q || [u.full_name, u.username, u.email, u.phone, u.divar_phone].some(v => (v || '').toLowerCase().includes(q))));
+        (!q || [u.full_name, u.username, u.email, u.phone, u.divar_phone].some(v => _fold(v).includes(q))));
     const count = document.getElementById('users-count');
     if (count) count.textContent = formatNumber(rows.length) + (rows.length !== _usersAll.length ? ` از ${formatNumber(_usersAll.length)}` : '');
     document.getElementById('users-empty')?.classList.toggle('d-none', rows.length > 0);

@@ -127,4 +127,13 @@ await check('among the leads and the messages too, a new search starts at the fi
     }
 });
 
+await check('a member is found by a number typed with Persian digits, and whichever ی is in the name', async () => {
+    const table = new Element(), box = Object.assign(new Element(), { value: '' });
+    const users = panel(['renderUsers', '_fold'], { _usersAll: [{ full_name: 'علي', phone: '09120001143' }, { full_name: 'مینا', username: 'mina', phone: null }], formatNumber: String,
+        document: { getElementById: id => ({ 'users-table': table, 'users-search': box })[id] ?? null }, _userRow: user => Object.assign(new Element(), { innerHTML: user.full_name }) });
+    for (const [typed, found] of Object.entries({ '۰۹۱۲۰۰۰۱۱۴۳': 'علي', '1143': 'علي', 'علی': 'علي', 'علي': 'علي', ' MINA ': 'مینا', '': 'عليمینا', '۰۹۳۵': '' })) {
+        box.value = typed; users.renderUsers(); assert.equal(table.innerHTML, found, typed);
+    }
+});
+
 console.log(`${passed} checks passed`);
