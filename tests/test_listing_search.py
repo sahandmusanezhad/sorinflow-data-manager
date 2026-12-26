@@ -175,7 +175,7 @@ def test_the_controls_ask_the_three_of_them_the_same():
     assert node, "node is not on PATH, and the panel is JavaScript. CI's runner has it; this must not be skipped."
     done = subprocess.run([node, "tests/js/listing_search.mjs"], cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr
-    assert "4 checks passed" in done.stdout, done.stdout
+    assert "6 checks passed" in done.stdout, done.stdout
 
 
 def test_enter_and_the_button_start_a_new_search():

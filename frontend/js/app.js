@@ -1845,6 +1845,23 @@ async function apiCall(endpoint, options = {}) {
     }
 }
 
+/** The same, for a list with a box over it: null when a newer question has been
+ *  asked meanwhile. Answers come back in any order, and on a slow line the
+ *  whole list, asked for first, took the place of what was searched for.
+ *  `more` is the next part of the list on the screen, not a new question. */
+const _turns = {};
+async function apiCallLatest(list, endpoint, more = false) {
+    if (!more) _turns[list] = (_turns[list] || 0) + 1;
+    const turn = _turns[list];
+    try {
+        const data = await apiCall(endpoint);
+        return turn === _turns[list] ? data : null;
+    } catch (error) {
+        if (turn === _turns[list]) throw error;
+        return null;
+    }
+}
+
 async function _apiCallOnce(endpoint, options = {}) {
     const token = getToken();
     // `raw` returns the body as text instead of parsing JSON — the email
@@ -2452,7 +2469,8 @@ function searchProperties() {
 
 async function loadProperties() {
     try {
-        const data = await apiCall(`/properties?page=${currentPage}&size=20&${new URLSearchParams(_propertyFilters())}`);
+        const data = await apiCallLatest('properties', `/properties?page=${currentPage}&size=20&${new URLSearchParams(_propertyFilters())}`);
+        if (!data) return;
         updatePagination(data.page, data.pages);
 
         const tbody = document.getElementById('properties-table');
@@ -7604,7 +7622,8 @@ async function loadLeads() {
     if (filters) url += '&' + filters;
 
     try {
-        const data = await apiCall(url);
+        const data = await apiCallLatest('leads', url);
+        if (!data) return;
         const tbody = document.getElementById('crm-leads-table');
         tbody.innerHTML = '';
 
@@ -8306,7 +8325,8 @@ async function loadDpa() {
     let url = `/crm/dpa?limit=100${f ? '&' + f : ''}`;
 
     try {
-        const data = await apiCall(url);
+        const data = await apiCallLatest('dpa', url);
+        if (!data) return;
         const tbody = document.getElementById('crm-dpa-table');
         tbody.innerHTML = '';
 
@@ -8502,7 +8522,8 @@ async function loadCustomers() {
     let url = `/crm/customers?limit=100&${_customersQueryString()}`;
 
     try {
-        const data = await apiCall(url);
+        const data = await apiCallLatest('customers', url);
+        if (!data) return;
         const tbody = document.getElementById('crm-customers-table');
         tbody.innerHTML = '';
 
@@ -9276,7 +9297,8 @@ async function loadContacts() {
     const f = _contactsQueryString();
     let url = `/crm/contacts?limit=200${f ? '&' + f : ''}`;
     try {
-        const data = await apiCall(url);
+        const data = await apiCallLatest('contacts', url);
+        if (!data) return;
         const tbody = document.getElementById('contacts-table');
         if (!tbody) return;
         if (!data.items?.length) { tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">مخاطبی یافت نشد</td></tr>'; return; }
@@ -11049,7 +11071,8 @@ async function loadFilingFiles(append = false) {
     _renderCrumb();
     _renderFolders();
     try {
-        const data = await apiCall(url);
+        const data = await apiCallLatest('files', url, append);
+        if (!data) return;
         const items = data.items || [];
         const total = data.total || 0;
         document.getElementById('filing-files-count').textContent = formatNumber(total);
@@ -12573,7 +12596,8 @@ async function loadSmsMessages() {
     if (search) qs.set('search', search);
 
     try {
-        const d = await apiCall(`/sms/messages?${qs}`);
+        const d = await apiCallLatest('messages', `/sms/messages?${qs}`);
+        if (!d) return;
         if (!d.items?.length) {
             body.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">پیامی نیست</td></tr>';
         } else {

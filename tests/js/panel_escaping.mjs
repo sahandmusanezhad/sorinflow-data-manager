@@ -9,6 +9,7 @@
 // text by brace-counting and evaluates them in isolation.
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
+import { Element, panel } from './panel_world.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -177,20 +178,16 @@ check('safeUrl() refuses a backslash-led path browsers read as another site', ()
 const HOSTILE = '<img src=x onerror=alert(1)>';
 const record = new Proxy({ id: 1, images: [HOSTILE], extra_attrs: { [HOSTILE]: HOSTILE }, ai_read_at: null, latitude: 35.7, longitude: 51.4 },
     { get: (known, field) => (field in known ? known[field] : HOSTILE) });
-const nothing = new Proxy(function () {}, { get: (_, name) => (name === Symbol.toPrimitive ? () => '' : nothing), apply: () => nothing, construct: () => nothing });
 const put = {};
-const element = { set innerHTML(text) { put[running] += text; }, appendChild() {} };
-const known = {
-    esc, jsArg, safeUrl, safeTel: new Function('esc', `return ${extractFunction('safeTel')}`)(esc),
-    document: { getElementById: () => element, createElement: () => element, querySelector: () => null, querySelectorAll: () => [] },
-    apiCall: async address => (/\/\d+$/.test(address) ? record : { items: [record], total: 1, page: 1, pages: 1 }),
-    showToast: (title, text) => assert.fail(`${running}: ${text}`),
-};
-const world = new Proxy(known, { has: () => true, get: (_, name) => known[name] ?? globalThis[name] ?? (name === Symbol.unscopables ? undefined : nothing) });
-let running;
-for (running of ['loadProperties', 'viewProperty', '_loadDashboardWidgets', 'loadTasks', 'loadNotes', 'loadReminders']) {
-    put[running] = '';
-    await new Function('world', `with (world) { return async ${extractFunction(running)} }`)(world)(1);
+for (const name of ['loadProperties', 'viewProperty', '_loadDashboardWidgets', 'loadTasks', 'loadNotes', 'loadReminders']) {
+    const page = new Element();
+    await panel(['esc', 'jsArg', 'safeUrl', 'safeTel', 'apiCallLatest', name], {
+        _turns: {},
+        document: { getElementById: () => page, createElement: () => new Element(), querySelector: () => null, querySelectorAll: () => [] },
+        apiCall: async address => (/\/\d+$/.test(address) ? record : { items: [record], total: 1, page: 1, pages: 1 }),
+        showToast: (title, text) => assert.fail(`${name}: ${text}`),
+    })[name](1);
+    put[name] = page.innerHTML;
 }
 
 check('no text of a home, a lead, a task, a note or a reminder is put into the page as HTML', () => {

@@ -1,32 +1,23 @@
-// The controls over the list of homes: what they ask the server for, and which
-// page of it. The real functions of frontend/js/app.js run here, on a page that
-// has nothing but those controls; tests/test_listing_search.py starts this.
-import { readFileSync } from 'node:fs';
+// The boxes over the lists: what they ask the server for, which page of it, and
+// which answer is drawn. The real functions of frontend/js/app.js run here, on a
+// page that has nothing but those boxes; tests/test_listing_search.py starts this.
 import { strict as assert } from 'node:assert';
+import { Element, panel } from './panel_world.mjs';
 
-const source = readFileSync(new URL('../../frontend/js/app.js', import.meta.url), 'utf8');
-const taken = name => (source.match(new RegExp(`^(async )?function ${name}\\(.*?^}`, 'ms')) ?? assert.fail(`${name}() is not in app.js. Was it renamed?`))[0];
-const NAMES = ['_selectedCategoryType', '_propertyFilters', 'searchProperties', 'loadProperties', 'goToPage', 'updatePagination', 'exportPropertiesExcel', 'exportProperties'];
-
-class Element {
-    value = ''; children = [];
-    set innerHTML(html) { this.children = []; this.html = html; }
-    appendChild(child) { this.children.push(child); }
-    click() {}
-}
 const page = {}, asked = [], files = [];
-const panel = new Function('document', 'apiCall', '_downloadExport', 'showToast', 'formatNumber', 'API_BASE',
-    `let currentPage = 1;\n${NAMES.map(taken).join('\n')}\nreturn { ${NAMES} };`)(
-    { getElementById: id => page[id] ??= new Element(), createElement: () => new Element() },
-    async (address, options) => { asked.push({ address, ...options }); return { items: [], total: 0, page: 1, pages: 0, data: [] }; },
-    address => files.push(address), (title, text, tone) => assert.notEqual(tone, 'danger', text), String, '/api');
+const app = panel(['_selectedCategoryType', '_propertyFilters', 'searchProperties', 'loadProperties', 'goToPage', 'updatePagination', 'exportPropertiesExcel', 'exportProperties', 'apiCallLatest'], {
+    document: { getElementById: id => page[id] ??= new Element(), createElement: () => new Element() },
+    apiCall: async (address, options) => { asked.push({ address, ...options }); return { items: [], total: 0, page: 1, pages: 0, data: [] }; },
+    _downloadExport: address => files.push(address), showToast: (title, text, tone) => assert.notEqual(tone, 'danger', text),
+    formatNumber: String, API_BASE: '/api', currentPage: 1, _turns: {},
+});
 
 const fill = (values, type = '') => {
     for (const id of ['search-properties', 'filter-city-hidden', 'filter-category', 'filter-min-deposit', 'filter-max-deposit', 'filter-min-rent', 'filter-max-rent'])
         Object.assign(page[id] ??= new Element(), { value: values[id] ?? '', selectedOptions: [{ dataset: { type } }] });
 };
 const query = address => Object.fromEntries(new URL(address, 'http://panel').searchParams);
-const question = async () => { await panel.loadProperties(); const { page: at, size, ...filters } = query(asked.at(-1).address); return filters; };
+const question = async () => { await app.loadProperties(); const { page: at, size, ...filters } = query(asked.at(-1).address); return filters; };
 
 let passed = 0;
 const check = async (what, test) => { await test(); passed++; console.log(`ok - ${what}`); };
@@ -36,10 +27,10 @@ await check('the list, the Excel file and the JSON one are asked the same', asyn
         'filter-min-deposit': '100', 'filter-max-deposit': '900', 'filter-min-rent': '5', 'filter-max-rent': '20' }, 'rent');
     const expected = { search: 'پونک', city: 'تهران', category: 'اجاره آپارتمان', listing_type: 'rent', min_deposit: '100', max_deposit: '900', min_rent_price: '5', max_rent_price: '20' };
     assert.deepEqual(await question(), expected);
-    panel.exportPropertiesExcel();
+    app.exportPropertiesExcel();
     assert.equal(files.at(-1).split('?')[0], '/api/properties/export/excel');
     assert.deepEqual(query(files.at(-1)), expected);
-    await panel.exportProperties();
+    await app.exportProperties();
     assert.equal(asked.at(-1).address, '/properties/export');
     assert.deepEqual(JSON.parse(asked.at(-1).body), expected);
     fill({});
@@ -54,20 +45,63 @@ await check('boxes that are not on the screen narrow nothing', async () => {
 await check('a new search starts at the first page, and turning a page keeps the search', async () => {
     const at = () => Number(query(asked.at(-1).address).page);
     fill({ 'search-properties': 'پونک' });
-    await panel.goToPage(3);
+    await app.goToPage(3);
     assert.equal(at(), 3);
-    await panel.searchProperties();
+    await app.searchProperties();
     assert.equal(at(), 1);
-    await panel.goToPage(2);
+    await app.goToPage(2);
     assert.deepEqual([at(), query(asked.at(-1).address).search], [2, 'پونک']);
 });
 
 await check('when nothing is found, the pages of the list before it go', async () => {
-    panel.updatePagination(1, 18);
+    app.updatePagination(1, 18);
     assert.ok(page['properties-pagination'].children.length > 5);
-    await panel.loadProperties();
+    await app.loadProperties();
     assert.equal(page['properties-pagination'].children.length, 0);
     assert.match(page['properties-table'].html, /هیچ ملکی یافت نشد/);
+});
+
+// ── every list with a box over it ─────────────────────────────────────────
+
+const LISTS = ['loadProperties', 'loadLeads', 'loadCustomers', 'loadContacts', 'loadFilingFiles', 'loadDpa', 'loadSmsMessages'];
+
+/** One of the lists, on an empty page. Its answers wait until the test gives them. */
+function waiting(list) {
+    const table = new Element(), answers = [], said = [];
+    const lists = panel([list, '_fileCard', 'apiCallLatest'], {
+        esc: String, _turns: {}, _filingOffset: 0, _filingShown: [], currentPage: 1, _smsOffset: 0, _leadsPage: 1, LEADS_PAGE_SIZE: 25,
+        document: { getElementById: () => table, createElement: () => new Element(), querySelectorAll: () => [] },
+        apiCall: () => new Promise((give, fail) => answers.push({ fail, give: text => give({ page: 1, pages: 1, total: 1, items: [new Proxy({ id: 1, tags: [] }, { get: (known, field) => known[field] ?? text })] }) })),
+        showToast: (title, text) => said.push(text),
+    });
+    return { ask: (...how) => lists[list](...how), answers, said, table };
+}
+
+await check('an answer that comes late never takes the place of a newer one', async () => {
+    for (const list of LISTS) {
+        const { ask, answers, said, table } = waiting(list);
+        const all = [ask(), ask(), ask()];
+        answers[2].give('newest'); await all[2];
+        assert.match(table.innerHTML, /newest/, list);
+        answers[0].give('oldest'); await all[0];
+        answers[1].fail(new Error('timeout')); await all[1];
+        assert.doesNotMatch(table.innerHTML, /oldest/, list);
+        assert.match(table.innerHTML, /newest/, list);
+        assert.deepEqual(said, [], list);
+        const failing = ask(); answers[3].fail(new Error('down')); await failing;
+        assert.ok(said.length || /down/.test(table.innerHTML), `${list} is silent when its newest question fails`);
+    }
+});
+
+await check('more files are added to the list they belong to, and to no other', async () => {
+    const { ask, answers, table } = waiting('loadFilingFiles');
+    const [first, second, third] = [ask(), ask(true), ask(true)];
+    ['part one', 'part two', 'part three'].forEach((text, i) => answers[i].give(text)); await Promise.all([first, second, third]);
+    assert.match(table.innerHTML, /part one.*part two.*part three/s);
+    const more = ask(true), search = ask();
+    answers[4].give('found'); await search; answers[3].give('part four'); await more;
+    assert.match(table.innerHTML, /found/);
+    assert.doesNotMatch(table.innerHTML, /part/);
 });
 
 console.log(`${passed} checks passed`);
