@@ -11,6 +11,9 @@
 .demo-strip i { font-style: normal; }
 @media (max-width: 600px) { .demo-strip { gap: 0 .5rem; padding: .35rem .5rem; font-size: .72rem; } .demo-strip i { display: none; } }
 [data-theme="light"] .demo-strip { color: #2a1a57; background: linear-gradient(90deg, #d3f4fa, #e6defe 45%, #fadffd); }
+/* The first screen of the landing page is as high as the window, and the strip takes its padding and one line of that. */
+.demo-strip ~ main .hero { min-height: calc(100vh - .9rem - 1.9 * .82rem); }
+@media (max-width: 600px) { .demo-strip ~ main .hero { min-height: calc(100vh - .7rem - 1.9 * .72rem); } }
 
 .demo-door {
   margin: 0 0 1rem; padding: .5rem .8rem; border-radius: 10px; text-align: center; font-size: .82rem; line-height: 1.9;

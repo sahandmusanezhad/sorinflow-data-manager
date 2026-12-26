@@ -132,6 +132,9 @@ async def every_page(visitor: Visitor, listing: int):
     page = visitor.page
     await page.goto(visitor.base)
     await visitor.read("the landing page")
+    beyond = await page.evaluate("document.querySelector('.hero').getBoundingClientRect().bottom - innerHeight")
+    if beyond >= 1:
+        visitor.fault(f"the first screen of the landing page is {beyond:.0f} px higher than the window")
     await page.click(".hero-ctas [href='dashboard/']:visible")
     await page.wait_for_selector("#main-app", state="visible")
     if not page.url.startswith(visitor.base + "dashboard/"):
