@@ -7132,7 +7132,7 @@ function _renderCrmReportStats(data) {
     const cards = [
         { icon: 'bi-people', val: data.contacts?.total ?? 0, label: 'مخاطبین', color: 's-purple' },
         { icon: 'bi-check2-square', val: data.tasks?.todo ?? 0, label: 'وظایف انجام نشده', color: 's-orange' },
-        { icon: 'bi-handshake', val: data.deals?.total ?? 0, label: 'معاملات', color: 's-green' },
+        { icon: 'bi-file-earmark-check', val: data.deals?.total ?? 0, label: 'معاملات', color: 's-green' },
         { icon: 'bi-alarm', val: data.reminders_due_today ?? 0, label: 'یادآور امروز', color: 's-red' },
         { icon: 'bi-chat-dots', val: data.total_sms ?? 0, label: 'پیامک ارسالی', color: 's-blue' },
         { icon: 'bi-person-check', val: data.leads?.total ?? 0, label: 'کل لیدها', color: 's-teal' },
@@ -7880,7 +7880,7 @@ function _renderPropertyDetails(p) {
 // ═══ Activity timeline & lead → deal conversion ═══════════════════
 const ACTIVITY_ICONS = {
     status_change: 'bi-arrow-repeat', note: 'bi-journal-text', created: 'bi-plus-circle',
-    converted: 'bi-handshake', notified: 'bi-bell',
+    converted: 'bi-file-earmark-check', notified: 'bi-bell',
 };
 
 async function loadActivity(entityType, entityId, containerId) {
@@ -8075,7 +8075,7 @@ async function viewLead(id) {
                             <i class="bi bi-diagram-3"></i> ملک‌های مشابه
                         </button>
                         <button class="btn btn-sm btn-outline-success" onclick="convertLeadToDeal(${lead.id})">
-                            <i class="bi bi-handshake"></i> تبدیل به معامله
+                            <i class="bi bi-file-earmark-check"></i> تبدیل به معامله
                         </button>
                         <button class="btn btn-sm btn-outline-info" onclick="scheduleVisitForLead(${lead.id})">
                             <i class="bi bi-calendar-plus"></i> ثبت بازدید

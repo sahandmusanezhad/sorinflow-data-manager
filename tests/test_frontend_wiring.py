@@ -192,3 +192,51 @@ def test_live_rates_are_derived_from_two_samples():
     fn = js[js.index("async function tickLive"):js.index("function startLive")]
     assert "_livePrev" in fn and "s.ts - _livePrev.ts" in fn, (
         "live view does not difference consecutive samples")
+
+
+def _front_end_sources() -> str:
+    folder = os.path.join(BASE, "frontend")
+    names = [os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(".html")]
+    for sub in ("js", os.path.join("js", "ai")):
+        names += [os.path.join(folder, sub, n) for n in os.listdir(os.path.join(folder, sub)) if n.endswith(".js")]
+    return "\n".join(open(n, encoding="utf-8").read() for n in names)
+
+
+def test_every_icon_is_in_the_icon_font():
+    """A name the font doesn't have draws nothing and complains nowhere: the
+    deals tab had an empty space where its icon should have been."""
+    font = open(os.path.join(BASE, "frontend", "css", "bootstrap-icons.min.css"), encoding="utf-8").read()
+    there = set(re.findall(r"\.(bi-[a-z0-9-]+):", font))
+    used = set(re.findall(r"\bbi-[a-z0-9]+(?:-[a-z0-9]+)*", _front_end_sources()))
+    assert len(there) > 1000 and len(used) > 100
+    assert not used - there
+
+
+def test_no_colour_comes_from_a_variable_nobody_sets():
+    """var(--name, #1e2030) looks themed, but with no --name it is that one dark
+    colour in both themes: a black bar across the light leads page."""
+    css = open(os.path.join(BASE, "frontend", "css", "style.css"), encoding="utf-8").read()
+    everything = re.sub(r"/\*.*?\*/", "", css, flags=re.S) + _front_end_sources()
+    with_a_colour = set(re.findall(r"var\((--[\w-]+)\s*,\s*(?:#|rgb)", everything))
+    set_somewhere = set(re.findall(r"(--[\w-]+)[\"']?\s*:", everything)) | set(re.findall(r"setProperty\([\"'](--[\w-]+)", everything))
+    assert not with_a_colour - set_somewhere
+
+
+def _contrast(one: str, other: str) -> float:
+    def light(colour):
+        parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = [p / 12.92 if p <= .03928 else ((p + .055) / 1.055) ** 2.4 for p in parts]
+        return .2126 * r + .7152 * g + .0722 * b
+    dark, bright = sorted((light(one), light(other)))
+    return (bright + .05) / (dark + .05)
+
+
+def test_the_accents_can_be_read_on_white_in_the_light_theme():
+    """Both are used for text all over the panel. The dark theme's own cyan and
+    green are about 2.4 to 1 on white; 4.5 is the least that counts as readable."""
+    css = open(os.path.join(BASE, "frontend", "css", "style.css"), encoding="utf-8").read()
+    light = "".join(re.findall(r':root\[data-theme="light"\] \{(.*?)\n\}', css, flags=re.S))
+    for name in ("--accent2", "--accent3"):
+        colour = re.search(name + r":\s*(#[0-9a-f]{6})", light)
+        assert colour, f"{name} is still the dark theme's"
+        assert _contrast(colour[1], "#ffffff") >= 4.5, name
