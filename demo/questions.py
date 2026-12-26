@@ -118,12 +118,18 @@ def to_compare(rows: dict, now: datetime, how_many: int = 28) -> list:
     def day(offset):
         return f"{now.astimezone(TEHRAN) + timedelta(days=offset):%Y-%m-%d}"
 
+    def written(numbers):
+        """Phone numbers the ways people type them. The last four digits will do as well."""
+        persian = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+        return [way for n in numbers for way in (n, n.translate(persian), f"{n[:4]} {n[4:7]} {n[7:]}", f"+98{n[1:]}", n[-4:])]
+
     words = ["نورگیر", "سه‌خوابه", "متر", "ZZZ", "%", "_", "0912000", "sample00346"]
     codes = ["1345", "۱۳۴۵", "99999"]
     yes = ["true"]
     lists = {
         "/properties": (dict(page=[1, 2, 5, 40], size=[20]), dict(
-            search=words + some("properties", "district"), city=values("properties", "city_name"),
+            search=words + codes + [" پونک ", "۱۲۰"] + some("properties", "district") + written(some("properties", "phone_number", 2)),
+            city=values("properties", "city_name"),
             category=values("properties", "category_name") + ["آپارتمان"], listing_type=["buy", "rent"],
             min_deposit=money("properties", "deposit"), max_deposit=money("properties", "deposit"),
             min_rent_price=money("properties", "rent_price"), max_rent_price=money("properties", "rent_price"))),

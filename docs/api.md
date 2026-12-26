@@ -67,7 +67,8 @@ curl -s -G http://localhost:8000/api/properties \
   --data-urlencode "city=تهران" -d listing_type=buy -d min_area=100 -d size=5
 ```
 
-The answer has `items`, `total`, `page`, `size` and `pages`.
+The answer has `items`, `total`, `page`, `size` and `pages`. `search` takes a word, the
+code of a listing or a phone number.
 
 **See today's calls**, and write down how one went:
 
@@ -93,7 +94,7 @@ curl -s "http://localhost:8000/api/crm/matches?limit=5" -H "Authorization: Beare
 
 Each match has a `score` and the `reasons` behind it, in Persian.
 
-**Take the list to Excel:**
+**Take the list to Excel**, with the same filters:
 
 ```bash
 curl -s -G http://localhost:8000/api/properties/export/excel \

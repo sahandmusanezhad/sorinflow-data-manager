@@ -7,6 +7,7 @@ from sqlalchemy.sql import func
 from app.database import Base
 from datetime import datetime
 from typing import Optional
+import re
 
 
 class City(Base):
@@ -303,6 +304,26 @@ def typed_serial(typed) -> Optional[int]:
     if not text.isdecimal() or len(text) > 10:
         return None
     return int(text) if int(text) <= 2_147_483_647 else None
+
+
+_TO_LATIN = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_TO_PERSIAN = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def with_the_number(typed, *columns) -> list:
+    """Conditions for the rows whose phone number is the one somebody typed.
+
+    The scraper stores 09120001143. People write ۰۹۱۲ ۰۰۰ ۱۱۴۳ or +98 912 000 1143,
+    in the search boxes and in the forms alike, and often just the last four
+    digits. Fewer than four are the metres or the rooms of a home, and a word
+    makes it something else than a number: there is no condition then.
+    """
+    text = str(typed if typed is not None else "").translate(_TO_LATIN)
+    digits = re.sub(r"^(?:00)?980?(?=[1-9]\d{9}$)", "0", re.sub(r"\D", "", text))
+    if len(digits) < 4 or any(letter.isalpha() for letter in text):
+        return []
+    return [column.contains(written) for column in columns
+            for written in (digits, digits.translate(_TO_PERSIAN))]
 
 
 async def allocate_serial_no(db) -> int:

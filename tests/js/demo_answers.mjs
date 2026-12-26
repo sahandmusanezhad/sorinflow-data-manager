@@ -104,7 +104,8 @@ await check('a search is the ILIKE of the database', () => {
 // ── lists ────────────────────────────────────────────────────────────────────
 
 const LISTS = {
-    '/properties?page=1&size=20': { '': [1, 2, 3], 'search=گلستان': [1], 'search=ویلا': [2], 'search=1001': [], 'city=تهر': [1, 3], 'category=آپارتمان': [1], 'listing_type=rent': [2],
+    '/properties?page=1&size=20': { '': [1, 2, 3], 'search=گلستان': [1], 'search=ویلا': [2], 'search=1001': [1], 'search= ۱۰۰۳ ': [3], 'search= ونک ': [1, 2],
+        'search=0912 000 1002': [2], 'search=۰۹۱۲۰۰۰۱۰۰۲': [2], 'search=+989120001002': [2], 'search=1002': [2], 'search=۰۰۱': [], 'search=تلفن ۰۹۱۲۰۰۰۱۰۰۲': [], 'city=تهر': [1, 3], 'category=آپارتمان': [1], 'listing_type=rent': [2],
         'min_deposit=500': [2], 'max_deposit=499': [], 'min_rent_price=10&max_rent_price=20': [2], 'city=تهران&search=زمین': [3], 'search=': [1, 2, 3] },
     '/crm/leads?limit=25&offset=0': { '': [11, 12, 13, 14], 'status=visit': [12], 'city=کرج': [12], 'city=کر': [], 'category=ویلا': [12], 'notified=true': [11], 'notified=false': [12, 13, 14],
         'search=عدل': [11], 'search=مجلل': [11], 'search=sara': [12], 'search=عصر': [14], 'search=1003': [13], 'search=۱۰۰۳': [13], 'search=09120001001': [11], 'search=99999999999': [], 'search= 1002 ': [12],

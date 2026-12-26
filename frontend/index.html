@@ -747,14 +747,15 @@
                     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <span><i class="bi bi-house"></i> جستجو و فیلتر</span>
                         <div class="d-flex gap-2 flex-wrap">
-                            <input type="text" id="search-properties" class="form-control form-control-sm"
-                                   placeholder="جستجو..." style="width:180px;">
+                            <input type="text" id="search-properties" class="form-control form-control-sm" style="width:190px;"
+                                   placeholder="جستجو: محله، کد، شماره..."
+                                   onkeydown="if(event.key==='Enter')searchProperties()">
                             <div id="filter-city-picker" class="city-picker city-picker--sm" style="width:160px;"></div>
                             <input type="hidden" id="filter-city-hidden">
                             <select id="filter-category" class="form-select form-select-sm" style="width:170px;" onchange="onFilterCategoryChange()">
                                 <option value="">همه دسته‌بندی‌ها</option>
                             </select>
-                            <button class="btn btn-primary btn-sm" onclick="loadProperties()">
+                            <button class="btn btn-primary btn-sm" onclick="searchProperties()">
                                 <i class="bi bi-search"></i> جستجو
                             </button>
                             <button class="btn btn-outline-success btn-sm" onclick="exportPropertiesExcel()">

@@ -185,51 +185,30 @@ class TestCalendar:
 
 class TestProperties:
     """لیست املاک — the last of the six, and the one whose gap was partial:
-    four of its six filters travelled and the two rental bands did not."""
+    four of its six filters travelled and the two rental bands did not. Then
+    the two that did were found to be read in two ways. What each file holds
+    is compared with the screen in test_listing_search.py."""
 
-    def _export(self):
+    def test_the_list_and_both_files_take_the_same_filters(self):
+        from app.main import app
+        from app.schemas import PropertyFilter
+        paths = app.openapi()["paths"]
+        listed, exported = ({p["name"] for p in paths[path]["get"]["parameters"]}
+                            for path in ("/api/properties", "/api/properties/export/excel"))
+        assert exported == listed - {"page", "size", "sort_by", "sort_order"} == set(PropertyFilter.model_fields)
+        body = paths["/api/properties/export"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        assert body["$ref"].endswith("/PropertyFilter")
+
+    def test_all_three_go_through_one_helper(self):
         from app.api.routes import properties
-        return properties.export_properties_excel
+        for fn in (properties.get_properties, properties.export_properties_excel, properties.export_properties):
+            assert "_apply_property_filters(" in inspect.getsource(fn), fn.__name__
 
-    def test_the_export_accepts_both_rental_bands(self):
-        got = params(self._export())
-        for p in ("min_deposit", "max_deposit", "min_rent_price", "max_rent_price"):
-            assert p in got, p
-
-    def test_it_still_accepts_the_four_that_already_worked(self):
-        got = params(self._export())
-        for p in ("city", "category", "listing_type", "search"):
-            assert p in got, p
-
-    def test_it_applies_them(self):
-        src = inspect.getsource(self._export())
-        assert "Property.deposit >= min_deposit" in src
-        assert "Property.deposit <= max_deposit" in src
-        assert "Property.rent_price >= min_rent_price" in src
-        assert "Property.rent_price <= max_rent_price" in src
-
-    def test_the_export_and_the_list_name_the_bands_identically(self):
-        """min_rent_price, not min_rent — one letter apart from the scraper's
-        own name for the same idea, and a mismatch here is silent."""
-        from app.api.routes import properties
-        listed = set(params(properties.list_properties)) if hasattr(
-            properties, "list_properties") else None
-        if listed:
-            for p in ("min_deposit", "max_deposit", "min_rent_price", "max_rent_price"):
-                assert p in listed, p
-
-    def test_the_button_sends_all_four(self):
-        i = APP_JS.index("function exportPropertiesExcel()")
-        block = APP_JS[i:i + 1400]
-        for p in ("min_deposit", "max_deposit", "min_rent_price", "max_rent_price"):
-            assert p in block, p
-
-    def test_it_reads_the_same_controls_the_list_does(self):
-        i = APP_JS.index("function exportPropertiesExcel()")
-        block = APP_JS[i:i + 1400]
-        for el in ("filter-min-deposit", "filter-max-deposit",
-                   "filter-min-rent", "filter-max-rent"):
-            assert el in block, el
+    def test_the_panel_asks_all_three_the_same(self):
+        assert "function _propertyFilters()" in APP_JS
+        for fn in ("async function loadProperties()", "function exportPropertiesExcel()", "async function exportProperties()"):
+            i = APP_JS.index(fn)
+            assert "_propertyFilters()" in APP_JS[i:i + 300], fn
 
 
 class TestEverySurfaceIsCovered:

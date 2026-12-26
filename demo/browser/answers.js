@@ -31,10 +31,15 @@
     const onlyWhenTrue = field => typed => typed === 'true' ? (row, more) => more[field] === true : () => true;
     const from = value => typed => (row, more) => value(row, more) != null && value(row, more) >= Number(typed);
     const upTo = value => typed => (row, more) => value(row, more) != null && value(row, more) <= Number(typed);
-    const both = (a, b) => typed => { const [one, two] = [a(typed), b(typed)]; return (row, more) => one(row, more) || two(row, more); };
+    const either = (...filters) => typed => { const tests = filters.map(filter => filter(typed)); return (row, more) => tests.some(test => test(row, more)); };
     const behind = filter => typed => { const test = filter(typed); return (row, more) => test(more); };
     /** The box also takes a کد ملک: digits, in any script. */
     const code = typed => /^\d+$/.test(western(typed).trim()) ? row => row.serial_no === Number(western(typed)) : () => false;
+    /** … and a phone number, by the rules of with_the_number() in app/models/property.py. */
+    const number = (...fields) => typed => {
+        const digits = /\p{L}/u.test(typed) ? '' : western(typed).replace(/\D/g, '').replace(/^(?:00)?980?(?=[1-9]\d{9}$)/, '0');
+        return digits.length < 4 ? () => false : row => fields.some(field => western(row[field] ?? '').includes(digits));
+    };
     const trimmed = filter => typed => filter(typed.trim());
 
     const headline = (row, more) => more.total_price ?? more.price ?? more.deposit ?? more.rent_price;
@@ -44,7 +49,8 @@
         '/properties': {
             file: 'properties', cut: 'page',
             filters: {
-                search: has('title', 'description', 'district', 'neighborhood'), city: has('city_name'), category: has('category_name'), listing_type: is('listing_type'),
+                search: trimmed(either(has('title', 'description', 'district', 'neighborhood'), number('phone_number'), code)),
+                city: has('city_name'), category: has('category_name'), listing_type: is('listing_type'),
                 min_deposit: from(r => r.deposit), max_deposit: upTo(r => r.deposit), min_rent_price: from(r => r.rent_price), max_rent_price: upTo(r => r.rent_price),
             },
         },
@@ -53,7 +59,7 @@
             filters: {
                 status: is('status'), city: is('city_name'), category: has('category_name'), notified: truth('notified'),
                 price_min: from(r => r.price), price_max: upTo(r => r.price),
-                search: needs(trimmed(both(both(has('property_title', 'notes', 'phone_number', 'seller_name'), code), behind(has('address', 'district', 'neighborhood', 'description'))))),
+                search: needs(trimmed(either(has('property_title', 'notes', 'phone_number', 'seller_name'), code, behind(has('address', 'district', 'neighborhood', 'description'))))),
                 advertiser: needs(typed => {
                     const agency = more => more.agency_suspected === true || more.advertiser_type === 'agency';
                     return typed === 'agency' ? (row, more) => agency(more) : typed === 'personal' ? (row, more) => !agency(more) : () => true;
@@ -88,7 +94,7 @@
                 unfiled: typed => typed === 'true' ? row => row.binder_id == null : () => true,
                 binder_id: (typed, { folders }, q) => q.unfiled === 'true' ? () => true : row => row.binder_id === Number(typed) || (folders[typed] || []).includes(row.binder_id),
                 tag: typed => { const found = like(typed); return row => row.tags.length > 0 && found(row.tags.join('، ')); },
-                search: needs(trimmed(both(both(has('title', 'district', 'seller_name', 'phone_number'), code), typed => {
+                search: needs(trimmed(either(has('title', 'district', 'seller_name', 'phone_number'), code, typed => {
                     const found = like(typed);
                     return (row, more) => found(more.address) || (row.tags.length > 0 && found(row.tags.join('، ')));
                 }))),

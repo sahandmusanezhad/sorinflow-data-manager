@@ -107,19 +107,24 @@ class PropertyListResponse(BaseModel):
 
 
 class PropertyFilter(BaseModel):
-    """Schema for filtering properties"""
+    """What the list of homes can be narrowed by, and so the files made from it"""
     city: Optional[str] = None
     category: Optional[str] = None
     listing_type: Optional[str] = None  # buy, rent
-    property_type: Optional[str] = None  # apartment, villa, etc.
     min_price: Optional[int] = None
     max_price: Optional[int] = None
+    # Separate filters for rent listings
+    min_deposit: Optional[int] = None
+    max_deposit: Optional[int] = None
+    min_rent_price: Optional[int] = None
+    max_rent_price: Optional[int] = None
     min_area: Optional[int] = None
     max_area: Optional[int] = None
     min_rooms: Optional[int] = None
     max_rooms: Optional[int] = None
     has_phone: Optional[bool] = None
-    search: Optional[str] = None
+    search: Optional[str] = None  # a word, a کد ملک or a phone number
+    owner_phone: Optional[str] = None
 
 
 # ============== Scraping Job Schemas ==============

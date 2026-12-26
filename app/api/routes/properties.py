@@ -8,7 +8,7 @@ from typing import Optional, List
 from datetime import datetime, timedelta
 
 from app.database import get_db
-from app.models.property import Property, City, Category
+from app.models.property import Property, City, Category, typed_serial, with_the_number
 from app.models.user import User
 from app.auth.dependencies import get_current_user_optional
 from app.services.excel_export import xlsx_response, fa_date
@@ -22,28 +22,57 @@ from app.schemas import (
 router = APIRouter(redirect_slashes=False)
 
 
+def _apply_property_filters(query, wanted: PropertyFilter):
+    """Every filter of the listings, in one place.
+
+    The list, the Excel file and the JSON one each had their own and drifted:
+    a search for «پونک» lost the homes in that district on its way to Excel,
+    and the JSON file took no notice of the search at all.
+    """
+    # All roles see every scraped property; owner_phone remains available
+    # as an explicit opt-in filter only
+    if wanted.owner_phone:
+        query = query.where(Property.owner_phone == wanted.owner_phone)
+    if wanted.city:
+        query = query.where(Property.city_name.ilike(f"%{wanted.city}%"))
+    if wanted.category:
+        query = query.where(Property.category_name.ilike(f"%{wanted.category}%"))
+    if wanted.listing_type:
+        query = query.where(Property.listing_type == wanted.listing_type)
+    if wanted.min_price is not None:
+        query = query.where(or_(Property.total_price >= wanted.min_price, Property.rent_price >= wanted.min_price))
+    if wanted.max_price is not None:
+        query = query.where(or_(Property.total_price <= wanted.max_price, Property.rent_price <= wanted.max_price))
+    for column, least, most in (
+        (Property.deposit, wanted.min_deposit, wanted.max_deposit),
+        (Property.rent_price, wanted.min_rent_price, wanted.max_rent_price),
+        (Property.area, wanted.min_area, wanted.max_area),
+        (Property.rooms, wanted.min_rooms, wanted.max_rooms),
+    ):
+        if least is not None:
+            query = query.where(column >= least)
+        if most is not None:
+            query = query.where(column <= most)
+    if wanted.has_phone is not None:
+        query = query.where(Property.phone_number.isnot(None) if wanted.has_phone else Property.phone_number.is_(None))
+    if typed := (wanted.search or "").strip():
+        term = f"%{typed}%"
+        found = [Property.title.ilike(term), Property.description.ilike(term),
+                 Property.district.ilike(term), Property.neighborhood.ilike(term),
+                 *with_the_number(typed, Property.phone_number)]
+        # the list shows کد ملک, so typing one finds that home
+        if (serial := typed_serial(typed)) is not None:
+            found.append(Property.serial_no == serial)
+        query = query.where(or_(*found))
+    return query
+
+
 @router.get("", response_model=PropertyListResponse)
 @router.get("/", response_model=PropertyListResponse)
 async def get_properties(
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
-    city: Optional[str] = None,
-    category: Optional[str] = None,
-    listing_type: Optional[str] = None,
-    min_price: Optional[int] = None,
-    max_price: Optional[int] = None,
-    # Separate filters for rent listings
-    min_deposit: Optional[int] = None,
-    max_deposit: Optional[int] = None,
-    min_rent_price: Optional[int] = None,
-    max_rent_price: Optional[int] = None,
-    min_area: Optional[int] = None,
-    max_area: Optional[int] = None,
-    min_rooms: Optional[int] = None,
-    max_rooms: Optional[int] = None,
-    has_phone: Optional[bool] = None,
-    search: Optional[str] = None,
-    owner_phone: Optional[str] = None,
+    filters: PropertyFilter = Depends(),
     sort_by: str = "scraped_at",
     sort_order: str = "desc",
     db: AsyncSession = Depends(get_db),
@@ -51,82 +80,8 @@ async def get_properties(
 ):
     """Get paginated list of properties with filters"""
 
-    # Build query
-    query = select(Property).where(Property.is_active == True)
+    query = _apply_property_filters(select(Property).where(Property.is_active == True), filters)
 
-    # All roles see every scraped property; owner_phone remains available
-    # as an explicit opt-in filter only
-    if owner_phone:
-        query = query.where(Property.owner_phone == owner_phone)
-
-    # Apply filters
-    if city:
-        query = query.where(Property.city_name.ilike(f"%{city}%"))
-    
-    if category:
-        query = query.where(Property.category_name.ilike(f"%{category}%"))
-    
-    if listing_type:
-        query = query.where(Property.listing_type == listing_type)
-    
-    if min_price is not None:
-        query = query.where(
-            or_(
-                Property.total_price >= min_price,
-                Property.rent_price >= min_price
-            )
-        )
-    
-    if max_price is not None:
-        query = query.where(
-            or_(
-                Property.total_price <= max_price,
-                Property.rent_price <= max_price
-            )
-        )
-
-    # Deposit range (only applies to rent listings but safe in general)
-    if min_deposit is not None:
-        query = query.where(Property.deposit >= min_deposit)
-
-    if max_deposit is not None:
-        query = query.where(Property.deposit <= max_deposit)
-
-    # Monthly rent range
-    if min_rent_price is not None:
-        query = query.where(Property.rent_price >= min_rent_price)
-
-    if max_rent_price is not None:
-        query = query.where(Property.rent_price <= max_rent_price)
-    
-    if min_area is not None:
-        query = query.where(Property.area >= min_area)
-    
-    if max_area is not None:
-        query = query.where(Property.area <= max_area)
-    
-    if min_rooms is not None:
-        query = query.where(Property.rooms >= min_rooms)
-    
-    if max_rooms is not None:
-        query = query.where(Property.rooms <= max_rooms)
-    
-    if has_phone is not None:
-        if has_phone:
-            query = query.where(Property.phone_number.isnot(None))
-        else:
-            query = query.where(Property.phone_number.is_(None))
-    
-    if search:
-        query = query.where(
-            or_(
-                Property.title.ilike(f"%{search}%"),
-                Property.description.ilike(f"%{search}%"),
-                Property.district.ilike(f"%{search}%"),
-                Property.neighborhood.ilike(f"%{search}%")
-            )
-        )
-    
     # Count total
     count_query = select(func.count()).select_from(query.subquery())
     total_result = await db.execute(count_query)
@@ -157,40 +112,12 @@ async def get_properties(
 
 @router.get("/export/excel")
 async def export_properties_excel(
-    city: Optional[str] = None,
-    category: Optional[str] = None,
-    listing_type: Optional[str] = None,
-    search: Optional[str] = None,
-    min_deposit: Optional[int] = None,
-    max_deposit: Optional[int] = None,
-    min_rent_price: Optional[int] = None,
-    max_rent_price: Optional[int] = None,
+    filters: PropertyFilter = Depends(),
     db: AsyncSession = Depends(get_db),
 ):
-    """Excel counterpart of the properties list, filtered as the screen is.
-
-    The two rental bands used to be missing here while the screen sent them,
-    so exporting a list narrowed by ودیعه or اجاره handed back everything.
-    """
-    query = select(Property).where(Property.is_active == True).order_by(Property.serial_no.desc())
-    if city:
-        query = query.where(Property.city_name.ilike(f"%{city}%"))
-    if category:
-        query = query.where(Property.category_name.ilike(f"%{category}%"))
-    if listing_type:
-        query = query.where(Property.listing_type == listing_type)
-    if min_deposit is not None:
-        query = query.where(Property.deposit >= min_deposit)
-    if max_deposit is not None:
-        query = query.where(Property.deposit <= max_deposit)
-    if min_rent_price is not None:
-        query = query.where(Property.rent_price >= min_rent_price)
-    if max_rent_price is not None:
-        query = query.where(Property.rent_price <= max_rent_price)
-    if search:
-        term = f"%{search}%"
-        query = query.where(or_(Property.title.ilike(term), Property.description.ilike(term)))
-
+    """Excel counterpart of the properties list, filtered as the screen is."""
+    query = _apply_property_filters(
+        select(Property).where(Property.is_active == True), filters).order_by(Property.serial_no.desc())
     items = (await db.execute(query.limit(10000))).scalars().all()
 
     headers = ["کد ملک", "عنوان", "شهر", "منطقه", "دسته‌بندی", "نوع آگهی", "متراژ",
@@ -341,15 +268,7 @@ async def export_properties(
     db: AsyncSession = Depends(get_db)
 ):
     """Export properties with filters"""
-    # Build query with filters (similar to get_properties)
-    query = select(Property).where(Property.is_active == True)
-    
-    if filters.city:
-        query = query.where(Property.city_name.ilike(f"%{filters.city}%"))
-    
-    if filters.listing_type:
-        query = query.where(Property.listing_type == filters.listing_type)
-    
+    query = _apply_property_filters(select(Property).where(Property.is_active == True), filters)
     result = await db.execute(query.limit(10000))  # Limit export
     properties = result.scalars().all()
     

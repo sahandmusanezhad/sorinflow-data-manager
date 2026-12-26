@@ -2422,31 +2422,39 @@ function onFilterCategoryChange() {
     rentFilters.classList.toggle('d-none', _selectedCategoryType() !== 'rent');
 }
 
-async function loadProperties() {
-    const search = document.getElementById('search-properties').value;
-    const city   = document.getElementById('filter-city-hidden')?.value || '';
-    const category = document.getElementById('filter-category')?.value || '';
+/** What the controls over the list ask for. The list, the Excel file and the
+ *  JSON one all send this, so a file holds what the screen shows. */
+function _propertyFilters() {
+    const value = id => document.getElementById(id)?.value.trim() || '';
     const type = _selectedCategoryType();
-    const minDeposit = document.getElementById('filter-min-deposit').value;
-    const maxDeposit = document.getElementById('filter-max-deposit').value;
-    const minRent = document.getElementById('filter-min-rent').value;
-    const maxRent = document.getElementById('filter-max-rent').value;
+    const filters = {
+        search: value('search-properties'),
+        city: value('filter-city-hidden'),
+        category: value('filter-category'),
+        listing_type: type === 'buy' || type === 'rent' ? type : '',
+    };
+    // The boxes for ودیعه and اجاره keep what was typed when they leave the
+    // screen, and an amount nobody sees any more emptied the list of homes for sale.
+    if (type === 'rent') Object.assign(filters, {
+        min_deposit: value('filter-min-deposit'),
+        max_deposit: value('filter-max-deposit'),
+        min_rent_price: value('filter-min-rent'),
+        max_rent_price: value('filter-max-rent'),
+    });
+    return Object.fromEntries(Object.entries(filters).filter(([, typed]) => typed));
+}
 
+/** The search button and Enter. The page somebody had turned to belongs to the
+ *  list before: from page 3, a search that finds one page of homes showed none. */
+function searchProperties() {
+    goToPage(1);
+}
+
+async function loadProperties() {
     try {
-        let url = `/properties?page=${currentPage}&size=20`;
-        if (search) url += `&search=${encodeURIComponent(search)}`;
-        if (city) url += `&city=${encodeURIComponent(city)}`;
-        if (type === 'buy' || type === 'rent') url += `&listing_type=${type}`;
-        if (category) url += `&category=${encodeURIComponent(category)}`;
-        if (minDeposit) url += `&min_deposit=${minDeposit}`;
-        if (maxDeposit) url += `&max_deposit=${maxDeposit}`;
-        if (minRent) url += `&min_rent_price=${minRent}`;
-        if (maxRent) url += `&max_rent_price=${maxRent}`;
+        const data = await apiCall(`/properties?page=${currentPage}&size=20&${new URLSearchParams(_propertyFilters())}`);
+        updatePagination(data.page, data.pages);
 
-        // Isolation is enforced server-side via current_user.divar_phone
-        
-        const data = await apiCall(url);
-        
         const tbody = document.getElementById('properties-table');
         tbody.innerHTML = '';
         
@@ -2500,10 +2508,6 @@ async function loadProperties() {
             `;
             tbody.appendChild(row);
         });
-        
-        // Update pagination
-        updatePagination(data.page, data.pages);
-        
     } catch (error) {
         showToast('خطا', 'بارگیری لیست املاک ناموفق بود', 'danger');
     }
@@ -2933,12 +2937,9 @@ async function deleteProperty(id) {
 
 async function exportProperties() {
     try {
-        const city = document.getElementById('filter-city-hidden')?.value || '';
-        const type = _selectedCategoryType();
-
         const data = await apiCall('/properties/export', {
             method: 'POST',
-            body: JSON.stringify({ city, listing_type: (type === 'buy' || type === 'rent') ? type : '' })
+            body: JSON.stringify(_propertyFilters())
         });
         
         // Download as JSON
@@ -9708,25 +9709,7 @@ function exportExcel(type) {
 
 // ── Excel exports that mirror the current filters of each list ──
 function exportPropertiesExcel() {
-    const params = new URLSearchParams();
-    const city = document.getElementById('filter-city-hidden')?.value || '';
-    const category = document.getElementById('filter-category')?.value || '';
-    const search = document.getElementById('search-properties')?.value.trim() || '';
-    const type = _selectedCategoryType();
-    if (city) params.set('city', city);
-    if (category) params.set('category', category);
-    if (search) params.set('search', search);
-    if (type === 'buy' || type === 'rent') params.set('listing_type', type);
-    // The two rental bands were on the screen and not in the file, so a list
-    // narrowed by ودیعه or اجاره exported everything.
-    for (const [id, param] of [['filter-min-deposit', 'min_deposit'],
-                               ['filter-max-deposit', 'max_deposit'],
-                               ['filter-min-rent', 'min_rent_price'],
-                               ['filter-max-rent', 'max_rent_price']]) {
-        const v = document.getElementById(id)?.value;
-        if (v) params.set(param, v);
-    }
-    _downloadExport(`${API_BASE}/properties/export/excel?${params}`, 'properties.xlsx');
+    _downloadExport(`${API_BASE}/properties/export/excel?${new URLSearchParams(_propertyFilters())}`, 'properties.xlsx');
 }
 
 function exportCalendarExcel() {

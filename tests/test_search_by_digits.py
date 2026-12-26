@@ -1,8 +1,8 @@
 """
 A phone number in the search box.
 
-The box over the leads and the one over the files take a name, a street, a phone
-number or a کد ملک. Digits were compared with the listing code whatever they
+The boxes over the homes, the leads and the files take a word, a phone number
+or a کد ملک. Digits were compared with the listing code whatever they
 were, and eleven of them don't fit that column: PostgreSQL refused the whole
 query, so the commonest search of all, a mobile number, ended in a 500. SQLite
 doesn't mind, which is why the query itself is read here.
@@ -46,8 +46,8 @@ def compared_with(monkeypatch):
     return ask
 
 
-@pytest.mark.parametrize("path", ["/api/crm/leads", "/api/filing/files"])
-class TestTheTwoLists:
+@pytest.mark.parametrize("path", ["/api/properties", "/api/crm/leads", "/api/filing/files"])
+class TestTheThreeLists:
 
     @pytest.mark.parametrize("typed", ["09120001143", "00989120001143", "2147483648", "9" * 5000, "²"])
     def test_digits_that_cannot_be_a_code_are_only_looked_for_as_text(self, compared_with, path, typed):
