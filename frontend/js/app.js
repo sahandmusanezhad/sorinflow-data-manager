@@ -1679,7 +1679,7 @@ function _defaultSection() {
     // without the dashboard permission does not arrive on a blocked screen.
     if (_hasPerm('stats')) return 'dashboard';
     const first = Object.entries(SECTION_PERMISSION).find(([, p]) => _hasPerm(p));
-    return first ? first[0] : 'dashboard';
+    return first ? first[0] : 'profile';      // everybody has that one
 }
 
 function _isSectionAllowed(sectionName) {

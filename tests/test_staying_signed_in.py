@@ -26,6 +26,7 @@ ANSWERS = {
     **TROUBLE,
     "silence": lambda route: None,
     "hello": lambda route: route.fulfill(json=SOMEBODY),
+    "hello, you may open nothing yet": lambda route: route.fulfill(json={**SOMEBODY, "permissions": []}),
     "no": lambda route: route.fulfill(status=401, json={"detail": "Invalid or expired token"}),
 }
 NOBODY_ANSWERS = "ارتباط با سرور برقرار نشد"
@@ -215,6 +216,12 @@ class TestThePanel:
         assert panel.signed_in() and not panel.page.is_visible("#main-app")
         panel.asks_again()
         panel.shows("#nav-link-crm")
+
+    def test_who_may_open_nothing_yet_gets_their_own_page(self, opened):
+        """The way to the first screen went round in circles, and that was taken for a no as well."""
+        panel = opened("index.html", ["hello, you may open nothing yet"])
+        panel.shows("#section-profile")
+        assert panel.signed_in() and not panel.has_shown("login-username")
 
     def test_an_older_page_opens_with_the_newer_script(self, opened):
         """After an update a browser may have the one from its cache and the other from the server."""
