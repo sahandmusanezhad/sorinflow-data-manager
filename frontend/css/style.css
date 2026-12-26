@@ -603,6 +603,8 @@ option { background: var(--surface); color: var(--text); }
 .stat-card .stat-value {
   font-size: 1.9rem; font-weight: 800;
   color: var(--text); letter-spacing: -.02em; line-height: 1;
+  /* a background paints these letters, and in so low a line «آ» stands above it and tails hang below */
+  padding: .3em; margin: -.3em;
 }
 .stat-card .stat-label {
   font-size: .77rem; color: var(--text-muted);
