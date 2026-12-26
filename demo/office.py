@@ -69,13 +69,17 @@ ARRIVALS = (6, 5, 8, 7, 9, 8, 10, 11, 9, 12, 13, 11, 15, 14, 16, 18, 15, 19, 22,
 
 AREAS = (58, 64, 72, 75, 80, 85, 92, 98, 105, 110, 115, 120, 128, 135, 142, 150, 165, 180)
 YEARS = (1388, 1391, 1394, 1396, 1398, 1399, 1400, 1401, 1402, 1403, 1404, 1405)
-BEDROOMS = {1: "یک‌خوابه", 2: "دوخوابه", 3: "سه‌خوابه", 4: "چهارخوابه"}
+BEDROOMS = {1: "یک‌خوابه", 2: "دوخوابه", 3: "سه‌خوابه", 4: "چهارخوابه", 5: "پنج‌خوابه"}
 SELLING_POINTS = ("نورگیر عالی", "بازسازی کامل", "ویوی ابدی", "کلیدنخورده", "نقشهٔ مهندسی",
                   "دنج و آرام", "دو کله نور", "لابی مجلل", "روبه‌پارک", "تراس بزرگ")
 
-# The drawings in demo/images: five homes, four pictures of each.
-HOMES = ("violet", "teal", "brick", "sage", "navy")
+# The photos in demo/images, four of each home.
+FLATS = ("oak", "sunny", "garden", "teal", "navy", "noir", "loft", "rug")
+HOUSES = ("walnut", "glass", "marble")
 SHOTS = ("living", "facade", "kitchen", "bedroom")
+COVERS = (1, 3, 0, 1, 2, 0, 2, 3, 0, 1, 2, 0, 1, 3, 0)     # which one an ad leads with, so that neighbours differ
+
+GARDENS = ("استخر روباز", "حیاط مشجر", "روف‌گاردن", "استخر و جکوزی", "آلاچیق و باربیکیو", "حیاط‌سازی مدرن")
 
 TAGS = ("فوری", "کلیدنخورده", "وام‌دار", "سند آماده", "بازدید شد", "مالک منعطف")
 OWNER_SAID = (
@@ -213,6 +217,18 @@ def fa(value) -> str:
     return str(value).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
 
 
+def gallery(home: str, cover: int = 0, how_many: int = 4) -> tuple:
+    """The addresses of a home's photos, and what they show."""
+    shots = [SHOTS[(cover + n) % len(SHOTS)] for n in range(how_many)]
+    return [f"/images/demo/{home}-{shot}.webp" for shot in shots], shots
+
+
+def seen_by_the_engine(shots: list) -> dict:
+    """What the photo reader writes down after looking at the first three."""
+    seen = shots[:3]
+    return {"exterior_shown": "facade" in seen, "rooms_shown": [s for s in seen if s != "facade"], "photos": len(seen)}
+
+
 def to_jalali(moment: datetime) -> str:
     from app.services.dpa_service import to_jalali as convert
     return convert(moment)
@@ -331,6 +347,7 @@ class Office:
         self.listings = [self.listing(i, *place, at)
                          for i, (place, at) in enumerate(zip(plan, self.arrival_times(len(plan))))]
         self.find_something_to_talk_about()
+        self.build_some_houses()
         self.polish_the_star()
         self.cut_some_prices()
         await self.add(*self.listings)
@@ -379,9 +396,7 @@ class Office:
         agency = self.chance(.24)
         category = self.categories["rent-apartment" if rent else "buy-apartment"]
 
-        home, first = HOMES[i % len(HOMES)], i // len(HOMES)
-        shots = [SHOTS[(first + n) % len(SHOTS)] for n in range(dice.choice((3, 4, 4)))]
-        pictures = [f"/images/demo/{home}-{shot}.webp" for shot in shots]
+        pictures, shots = gallery(FLATS[i % len(FLATS)], COVERS[i % len(COVERS)], dice.choice((3, 4, 4)))
         condition = "نوساز" if built >= 1403 else "بازسازی‌شده" if point == "بازسازی کامل" else "معمولی"
 
         return Property(
@@ -420,9 +435,43 @@ class Office:
                                for k in ("kind", "floor", "year_built", "document", "condition", "vacant")}},
             ai_photo_tags={
                 "condition": "renovated" if condition != "معمولی" else "normal", "furnished": True,
-                "exterior_shown": "facade" in shots[:3], "rooms_shown": [s for s in shots[:3] if s != "facade"],
-                "photos": min(3, len(shots)), "quality": dice.choice((3, 4, 4, 5)), "notes": "",
-                "model": AI_AGENTS["vision"][1]})
+                "quality": dice.choice((3, 4, 4, 5)), "notes": "", "model": AI_AGENTS["vision"][1],
+                **seen_by_the_engine(shots)})
+
+    def build_some_houses(self):
+        """Outside Tehran one ad in five is a house with a garden. They are made
+        from flats, with dice of their own, so that nothing else changes."""
+        dice = random.Random(320)
+        elsewhere = [p for p in self.listings[:-1] if p.city_name != self.cities["tehran"].name]
+        for n, p in enumerate(dice.sample(elsewhere, len(elsewhere) // 5)):
+            rent = p.listing_type == "rent"
+            grown = dice.choice((220, 240, 260, 280, 300, 320, 350, 380)) / p.area
+            p.area = p.built_area = round(p.area * grown)
+            p.land_area = round(p.area * dice.uniform(1.1, 1.9), -1)
+            p.rooms = 3 if p.area < 250 else 4 if p.area < 340 else 5
+            if rent:
+                p.deposit, p.rent_price = round(p.deposit * grown, -7), round(p.rent_price * grown, -6)
+            else:
+                p.price = p.total_price = round(p.price_per_meter * p.area, -8)
+            p.floor, p.total_floors, p.has_elevator = None, 2, False
+            p.has_parking = p.has_storage = p.has_balcony = True
+            p.property_type = "ویلایی"
+            category = self.categories["rent-villa" if rent else "buy-villa"]
+            p.category_id, p.category_name = category.id, category.name
+
+            sleeps, garden = BEDROOMS[p.rooms], dice.choice(GARDENS)
+            p.title = f"{'رهن و اجارهٔ' if rent else 'فروش'} ویلای {fa(p.area)} متری دوبلکس، {p.district}، {garden}"
+            p.description = (f"{fa(p.area)} متر بنا در زمین {fa(p.land_area)} متری، دوبلکس، {sleeps}، ساخت {fa(p.year_built)}.\n"
+                             f"سند {p.document_type}، پارکینگ، انباری، تراس.\n"
+                             f"{p.unit_status}؛ {garden}.\n\n(آگهی ساختگی برای نسخهٔ نمایشی)")
+            p.images, shots = gallery(HOUSES[n % len(HOUSES)], dice.choice((1, 1, 0)))
+            p.thumbnail_url = p.images[0]
+            p.image_quality = {**p.image_quality, "count": 4, "scored": 4}
+            p.ai_facts = {**p.ai_facts, "kind": "house", "floor": None, "total_floors": 2,
+                          "has_elevator": False, "has_parking": True, "has_storage": True, "has_balcony": True,
+                          "suitable_for": ["خانوادهٔ پرجمعیت"],
+                          "summary": f"ویلای دوبلکس {fa(p.area)} متری با {garden} در {p.district}، {sleeps}، {p.unit_status}."}
+            p.ai_photo_tags = {**p.ai_photo_tags, **seen_by_the_engine(shots)}
 
     def find_something_to_talk_about(self):
         """Bargains, the same flat posted twice and weak galleries, so that the
@@ -451,7 +500,7 @@ class Office:
         star = self.star = self.listings[-1]
         just_now = self.ago(minutes=3)
         category = self.categories["buy-apartment"]
-        pictures = [f"/images/demo/violet-{shot}.webp" for shot in SHOTS]
+        pictures, shots = gallery("oak")
         facts = dict(
             title="فروش آپارتمان ۱۲۰ متری سه‌خوابه، سعادت‌آباد، نورگیر عالی",
             description=("۱۲۰ متر، سه خواب، طبقهٔ چهارم از پنج.\n"
@@ -476,9 +525,8 @@ class Office:
                 "summary": "سه‌خوابهٔ نوساز و تخلیه در سعادت‌آباد؛ مالک عجله دارد و معاوضه با واحد کوچک‌تر را هم می‌پذیرد.",
                 "confidence": {"kind": .99, "floor": .97, "document": .96, "vacant": .94, "exchange": .9, "negotiable": .95}},
             ai_photo_tags={
-                "condition": "renovated", "furnished": True, "exterior_shown": True,
-                "rooms_shown": ["living", "kitchen"], "photos": 3, "quality": 5, "notes": "نور و کادر خوب",
-                "model": AI_AGENTS["vision"][1]})
+                "condition": "renovated", "furnished": True, "quality": 5, "notes": "نور و کادر خوب",
+                "model": AI_AGENTS["vision"][1], **seen_by_the_engine(shots)})
         for field, value in facts.items():
             setattr(star, field, value)
 
