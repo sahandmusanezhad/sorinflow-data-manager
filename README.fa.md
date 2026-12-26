@@ -165,7 +165,7 @@ flowchart RL
 <table align="center" dir="rtl">
 <tr>
 <td align="center" width="25%"><h3>۲۹۹</h3><sub>عملیات API</sub></td>
-<td align="center" width="25%"><h3>۳٬۱۰۰+</h3><sub>آزمون خودکار</sub></td>
+<td align="center" width="25%"><h3>۳٬۶۰۰+</h3><sub>آزمون خودکار</sub></td>
 <td align="center" width="25%"><h3>۳۳</h3><sub>جدول پایگاه داده</sub></td>
 <td align="center" width="25%"><h3>۱۶</h3><sub>کار پس‌زمینه</sub></td>
 </tr>

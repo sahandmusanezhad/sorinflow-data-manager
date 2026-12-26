@@ -169,7 +169,7 @@ request, a scrape and a sign-up through the code.
 <table align="center">
 <tr>
 <td align="center" width="25%"><h3>299</h3><sub>API operations</sub></td>
-<td align="center" width="25%"><h3>3,100+</h3><sub>automated tests</sub></td>
+<td align="center" width="25%"><h3>3,600+</h3><sub>automated tests</sub></td>
 <td align="center" width="25%"><h3>33</h3><sub>database tables</sub></td>
 <td align="center" width="25%"><h3>16</h3><sub>background jobs</sub></td>
 </tr>
