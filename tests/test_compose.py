@@ -219,8 +219,11 @@ class Site:
                 time.sleep(0.25)
         pytest.fail("nginx never answered")
 
+    def port(self, tls=False):
+        return int(_docker("port", self.id, "443" if tls else "80").splitlines()[0].rsplit(":", 1)[1])
+
     def ask(self, path, method="GET", body=None, headers=None, tls=False):
-        port = int(_docker("port", self.id, "443" if tls else "80").splitlines()[0].rsplit(":", 1)[1])
+        port = self.port(tls)
         c = (http.client.HTTPSConnection("127.0.0.1", port, timeout=10, context=ssl._create_unverified_context())
              if tls else http.client.HTTPConnection("127.0.0.1", port, timeout=10))
         try:
@@ -276,17 +279,28 @@ class TestTheBrakeOnTheApi:
     """It counts per address, and an office of ten shares one."""
 
     @staticmethod
-    def _burst(site, n):
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(30) as pool:
-            return [r[0] for r in pool.map(lambda i: site.ask(f"/api/properties?page={i}"), range(n))]
+    def _at_once(site, n):
+        """Every line is open before the first request leaves. The brake lets so
+        many through per second, and a busy computer that asks one by one is too
+        slow to meet it."""
+        port = site.port()
+        lines = [http.client.HTTPConnection("127.0.0.1", port, timeout=30) for _ in range(n)]
+        try:
+            for line in lines:
+                line.connect()
+            for i, line in enumerate(lines):
+                line.request("GET", f"/api/properties?page={i}", headers={"Host": "panel.example.com"})
+            return [line.getresponse().status for line in lines]
+        finally:
+            for line in lines:
+                line.close()
 
     def test_an_office_moving_quickly_through_the_panel_is_not_stopped(self, plain):
-        assert set(self._burst(plain, 150)) == {200}
+        assert set(self._at_once(plain, 150)) == {200}
 
     def test_a_flood_is_slowed_and_told_why(self, plain):
         """429 and not nginx's own 503, which the panel shows as maintenance."""
-        assert set(self._burst(plain, 900)) == {200, 429}
+        assert set(self._at_once(plain, 450)) == {200, 429}
 
 
 class TestNginxWithACertificate:
