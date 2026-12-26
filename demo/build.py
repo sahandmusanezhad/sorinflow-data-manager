@@ -117,6 +117,7 @@ def portal(text: str) -> str:
 
 def on_stage(text: str, page: str, up: str, first: str, repo: str, moment: str, version: str) -> str:
     """The scripts of the demo before all others, and the strip that says it is one."""
+    text = re.sub(r"(\.(?:css|js)\?v=)\w+", rf"\g<1>{version}", text)                          # the panel's own files too
     robots = "" if '<meta name="robots"' in text else '\n<meta name="robots" content="noindex">'
     text = swap(text, '<meta charset="UTF-8">', f"""<meta charset="UTF-8">{robots}
 <link rel="stylesheet" href="{up}demo/demo.css?v={version}">
@@ -137,7 +138,7 @@ def _make_room(out: Path):
 
 
 def _version(*folders: Path) -> str:
-    """Changes with the content, so that a browser never mixes two recordings."""
+    """Changes with the content, so that a browser never mixes the files of two sites."""
     content = hashlib.sha256()
     for file in sorted(f for folder in folders for f in folder.rglob("*") if f.is_file()):
         content.update(file.read_bytes())
@@ -146,7 +147,7 @@ def _version(*folders: Path) -> str:
 
 def build(frontend: Path, recording: Path, out: Path, site: str, repo: str) -> dict:
     site, repo = site.rstrip("/") + "/", repo.rstrip("/")
-    moment, version = json.loads((recording / "meta.json").read_text(encoding="utf-8"))["moment"], _version(recording, HERE / "browser")
+    moment, version = json.loads((recording / "meta.json").read_text(encoding="utf-8"))["moment"], _version(recording, HERE / "browser", frontend)
     _make_room(out)
 
     shutil.copytree(frontend, out / "dashboard", ignore=shutil.ignore_patterns(*SERVER_ONLY))

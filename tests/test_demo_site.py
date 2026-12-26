@@ -223,3 +223,20 @@ def test_a_folder_that_is_not_its_own_is_not_emptied(recording, tmp_path):
 def test_the_site_can_be_put_together_twice(recording, site):
     build.build(FRONTEND, recording, site, SITE, REPO)
     assert (site / "index.html").is_file()
+
+
+def test_a_changed_script_gets_a_new_address(recording, site, tmp_path):
+    """Pages lets a browser keep a file for ten minutes. Under its old address
+    the new page would run with the old script behind it."""
+    def addresses(folder: Path) -> set:
+        return {link for page in ("dashboard/index.html", "portal/index.html")
+                for link in re.findall(r'(?:src|href)="([^"]+\.(?:js|css)\?v=[^"]+)"', (folder / page).read_text(encoding="utf-8"))}
+
+    changed = shutil.copytree(FRONTEND, tmp_path / "frontend")
+    with (changed / "js" / "app.js").open("a", encoding="utf-8") as script:
+        script.write("// one more line\n")
+    build.build(changed, recording, tmp_path / "site", SITE, REPO)
+
+    before, after = addresses(site), addresses(tmp_path / "site")
+    assert {"js/app.js", "css/style.css", "../dashboard/js/portal.js"} <= {link.partition("?")[0] for link in before}
+    assert not before & after
