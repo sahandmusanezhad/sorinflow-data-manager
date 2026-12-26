@@ -2113,7 +2113,8 @@
                                         <i class="bi bi-plus-lg"></i> لید جدید
                                     </button>
                                     <input type="text" id="crm-filter-search" class="form-control form-control-sm" style="width:190px;"
-                                           placeholder="جستجو: خیابان، عنوان، شماره...">
+                                           placeholder="جستجو: خیابان، عنوان، شماره..."
+                                           onkeydown="if(event.key==='Enter')reloadLeadsFromFilter()">
                                     <!-- «جستجوی معنایی» (app/ai/embeddings.py): a need in words → the listings that read closest -->
                                     <div class="input-group input-group-sm ai-sem-search">
                                         <input type="text" id="crm-ai-search" class="form-control form-control-sm"
@@ -2164,7 +2165,7 @@
                                         <option value="false">بدون اطلاع</option>
                                         <option value="true">اطلاع داده شده</option>
                                     </select>
-                                    <button class="btn btn-primary btn-sm" onclick="loadLeads()">
+                                    <button class="btn btn-primary btn-sm" onclick="reloadLeadsFromFilter()">
                                         <i class="bi bi-search"></i> جستجو
                                     </button>
                                     <button class="btn btn-outline-secondary btn-sm" onclick="clearLeadsFilter()" title="پاک کردن همه فیلترها">
@@ -3364,9 +3365,9 @@
                         <div class="d-flex gap-2 flex-wrap align-items-center">
                             <input type="text" id="sms-search" class="form-control form-control-sm"
                                    style="max-width:180px" placeholder="جستجوی شماره یا متن"
-                                   onkeydown="if(event.key==='Enter')loadSmsMessages()">
+                                   onkeydown="if(event.key==='Enter')searchSmsMessages()">
                             <select id="sms-filter-status" class="form-select form-select-sm"
-                                    style="max-width:130px" onchange="loadSmsMessages()">
+                                    style="max-width:130px" onchange="searchSmsMessages()">
                                 <option value="">همهٔ وضعیت‌ها</option>
                                 <option value="sent">ارسال‌شده</option>
                                 <option value="failed">ناموفق</option>

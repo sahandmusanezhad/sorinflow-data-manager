@@ -1324,9 +1324,6 @@ function initApp() {
     document.getElementById('scraper-form').addEventListener('submit', startScraping);
     document.getElementById('proxy-form').addEventListener('submit', addProxy);
     document.getElementById('user-create-form')?.addEventListener('submit', createUser);
-    document.getElementById('crm-filter-search')?.addEventListener('keydown', e => {
-        if (e.key === 'Enter') loadLeads();
-    });
     document.getElementById('customer-search')?.addEventListener('keydown', e => {
         if (e.key === 'Enter') loadCustomers();
     });
@@ -7374,7 +7371,7 @@ function _initLeadsDatePickers() {
             _leadsDateFrom = jalaliToGregorian(fromJ);
             _leadsDateTo   = jalaliToGregorian(toJ);
             _updateActiveDateLabel();
-            loadLeads();
+            reloadLeadsFromFilter();
         },
     };
     $('#crm-filter-date-from').persianDatepicker(opts);
@@ -7409,7 +7406,7 @@ function setLeadsDatePreset(preset) {
     document.getElementById('crm-filter-date-from').value = gregorianToJalali(from);
     document.getElementById('crm-filter-date-to').value   = gregorianToJalali(now);
     _updateActiveDateLabel();
-    loadLeads();
+    reloadLeadsFromFilter();
 }
 
 function clearLeadsDateFilter() {
@@ -7418,7 +7415,7 @@ function clearLeadsDateFilter() {
     document.getElementById('crm-filter-date-from').value = '';
     document.getElementById('crm-filter-date-to').value   = '';
     _updateActiveDateLabel();
-    loadLeads();
+    reloadLeadsFromFilter();
 }
 
 function clearLeadsFilter() {
@@ -7450,8 +7447,8 @@ function clearLeadsPriceFilter() {
     reloadLeadsFromFilter();
 }
 
-/** What the price slider calls: narrowing the band while sitting on page 5
- *  would otherwise land on a page the smaller result set does not have. */
+/** What every filter calls, the search box too: narrowing the list while sitting
+ *  on page 5 would otherwise land on a page the smaller result does not have. */
 function reloadLeadsFromFilter() {
     _leadsPage = 1;
     loadLeads();
@@ -12583,6 +12580,11 @@ async function sendBroadcast() {
 
 function smsPage(dir) {
     _smsOffset = Math.max(0, _smsOffset + dir * 50);
+    loadSmsMessages();
+}
+
+function searchSmsMessages() {
+    _smsOffset = 0;                 // what is found may have no second page
     loadSmsMessages();
 }
 

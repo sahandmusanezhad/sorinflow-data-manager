@@ -1,9 +1,11 @@
 // The boxes over the lists: what they ask the server for, which page of it, and
 // which answer is drawn. The real functions of frontend/js/app.js run here, on a
 // page that has nothing but those boxes; tests/test_listing_search.py starts this.
+import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { Element, panel } from './panel_world.mjs';
 
+const html = readFileSync(new URL('../../frontend/index.html', import.meta.url), 'utf8');
 const page = {}, asked = [], files = [];
 const app = panel(['_selectedCategoryType', '_propertyFilters', 'searchProperties', 'loadProperties', 'goToPage', 'updatePagination', 'exportPropertiesExcel', 'exportProperties', 'apiCallLatest'], {
     document: { getElementById: id => page[id] ??= new Element(), createElement: () => new Element() },
@@ -102,6 +104,27 @@ await check('more files are added to the list they belong to, and to no other', 
     answers[4].give('found'); await search; answers[3].give('part four'); await more;
     assert.match(table.innerHTML, /found/);
     assert.doesNotMatch(table.innerHTML, /part/);
+});
+
+await check('among the leads and the messages too, a new search starts at the first page', async () => {
+    const tab = name => html.slice(html.indexOf(`id="${name}"`)), of = (tag, attribute) => (tag.match(new RegExp(` ${attribute}="([^"]*)"`)) ?? assert.fail(`${tag} has no ${attribute}`))[1];
+    const box = id => html.match(new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`))[0];
+    const offsets = [];
+    const lists = panel(['loadLeads', 'reloadLeadsFromFilter', 'setLeadsDatePreset', 'clearLeadsDateFilter', 'loadSmsMessages', 'searchSmsMessages', 'apiCallLatest'], {
+        document: { getElementById: () => new Element() }, _turns: {}, LEADS_PAGE_SIZE: 25,
+        apiCall: async address => { offsets.push(Number(query(address).offset)); return { items: [], total: 0 }; }, showToast: (title, text) => assert.fail(text),
+    });
+    const enter = { key: 'Enter' }, narrow = {
+        'Enter in the box of the leads': () => lists.run(of(box('crm-filter-search'), 'onkeydown'), enter),
+        'the button of the leads': () => lists.run(of(tab('crm-tab-leads').match(/<button[^>]*>\s*<i class="bi bi-search"><\/i> جستجو/)[0], 'onclick')),
+        'the days of the leads': () => lists.setLeadsDatePreset('week'), 'all days of the leads': () => lists.clearLeadsDateFilter(),
+        'Enter in the box of the messages': () => lists.run(of(box('sms-search'), 'onkeydown'), enter), 'the states of the messages': () => lists.run(of(box('sms-filter-status'), 'onchange')),
+    };
+    for (const [what, act] of Object.entries(narrow)) {
+        Object.assign(lists, { _leadsPage: 3, _smsOffset: 100 });
+        const before = offsets.length; await act(); await new Promise(setImmediate);
+        assert.deepEqual(offsets.slice(before), [0], what);
+    }
 });
 
 console.log(`${passed} checks passed`);
