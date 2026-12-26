@@ -4,13 +4,17 @@ demo/record.py). A demo that is a day off for a visitor in Berlin, or that shows
 a panel with a field missing, looks like a broken program, so both are pinned.
 """
 import os
+import subprocess
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from demo import outside, questions, record
 from demo.stage import TEHRAN
 
+ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 12, 25, 17, 0, tzinfo=TEHRAN)
 
 
@@ -120,20 +124,20 @@ def test_the_recorder_never_opens_a_door_that_changes_something():
     assert not [q for q in questions.FIXED if "export" in q or "/run" in q]
 
 
-def test_no_secret_of_the_machine_can_be_recorded(monkeypatch, tmp_path):
-    """A developer's own .env must not end up on a public page."""
-    from demo import stage
-    before = dict(os.environ)
-    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://sf:pw@localhost/sorinflow_demo")
-    monkeypatch.setenv("KAVENEGAR_API_KEY", "a-real-key")
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:a-real-token")
-    from app.config import Settings
-    monkeypatch.setitem(Settings.model_config, "env_file", Settings.model_config.get("env_file"))
-    try:
-        stage.prepare(tmp_path)
-        settings = Settings()
-        assert settings.kavenegar_api_key == "" and settings.telegram_bot_token == ""
-        assert Settings.model_config["env_file"] is None
-    finally:
-        os.environ.clear()
-        os.environ.update(before)
+def test_no_secret_of_the_machine_can_be_recorded(tmp_path):
+    """A developer's own keys must not end up on a public page. Asked in a
+    process of its own, because the stage sets the time zone and the settings
+    of the whole process."""
+    (tmp_path / ".env").write_text("SMTP_PASSWORD=a-real-password\n")
+    machine = {**os.environ, "PYTHONPATH": str(ROOT), "KAVENEGAR_API_KEY": "a-real-key", "TELEGRAM_BOT_TOKEN": "123:a-real-token",
+               "DATABASE_URL": "postgresql+asyncpg://sf:pw@localhost/sorinflow_demo"}
+
+    def settings_seen(*first):
+        script = "; ".join((*first, "from app.config import Settings", "s = Settings()",
+                            "print(repr([s.smtp_password, s.kavenegar_api_key, s.telegram_bot_token]))"))
+        done = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env=machine, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.splitlines()[-1]
+
+    assert settings_seen() == "['a-real-password', 'a-real-key', '123:a-real-token']"
+    assert settings_seen("from pathlib import Path", "from demo import stage", "stage.prepare(Path('work'))") == "['', '', '']"
