@@ -2634,7 +2634,7 @@ body.filing-dragging .ftree-node, body.filing-dragging .folder-chip { outline: 1
 .jobs-table .badge { white-space: normal; text-align: right; line-height: 1.35; }
 @media (min-width: 901px) and (max-width: 1399px) {
   /* the id is a tooltip-only detail on a laptop; the buttons wrap */
-  .jobs-table > thead > tr > th:first-child, .jobs-table > tbody > tr > td:first-child { display: none; }
+  .jobs-table > thead > tr > th:first-child, .jobs-table > tbody > tr > td:first-child:not([colspan]) { display: none; }
   .jobs-table > tbody > tr > td, .jobs-table > thead > tr > th { padding: .5rem .45rem; }
   .jobs-table .job-actions { white-space: normal; max-width: 70px; }
   .jobs-table .job-actions .btn { margin-bottom: .2rem; }

@@ -181,3 +181,11 @@ class TestTheRowsOfAList:
         rents, areas, budgets = at(panel, width, LINES, ["#properties-table .pt-price small", "#properties-table td:nth-child(4)",
                                                          "#crm-customers-table td:nth-child(6)"])
         assert set(rents) == set(areas) == set(budgets) == {1}
+
+    @pytest.mark.parametrize("width", [390, *TABLETS, 1366, 1440])
+    def test_an_empty_list_says_so(self, panel, width):
+        """The column that steps aside on a small screen took the sentence of an empty list with it."""
+        shown = """names => { const bodies = names.map(name => document.querySelector(name)), rows = bodies.map(body => body.innerHTML);
+            bodies.forEach(body => body.innerHTML = '<tr><td colspan="10">هیچ چیزی وجود ندارد</td></tr>');
+            const seen = bodies.map(body => body.querySelector('td').getClientRects().length); bodies.forEach((body, i) => body.innerHTML = rows[i]); return seen; }"""
+        assert at(panel, width, shown, list(LISTS.values())) == [1] * len(LISTS)

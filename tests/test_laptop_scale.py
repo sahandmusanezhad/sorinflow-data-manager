@@ -154,7 +154,7 @@ class TestTheAuditOfTheOtherSections:
         assert 'class="job-id"' in fn and 'class="job-reason"' in fn and 'class="job-actions"' in fn
         assert "max-width:190px" not in fn, "the reason is clamped by CSS now"
         blk = _block("@media (min-width: 901px) and (max-width: 1399px) {\n  /* the id is a tooltip-only detail")
-        assert "td:first-child { display: none; }" in blk
+        assert "td:first-child:not([colspan]) { display: none; }" in blk
         assert '<table class="table jobs-table">' in Path("frontend/index.html").read_text(encoding="utf-8")
 
 
