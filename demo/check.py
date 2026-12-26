@@ -23,6 +23,7 @@ from demo.record import SERVER
 NAME = "/some-fork/"
 LOST = "no/such/page"
 THREE = "https://cdn.jsdelivr.net/npm/three@"        # the landing page's stars; it does without them
+INSIDE = {"dashboard/": ("#main-app", "doLogout()"), "portal/": ("#portal-view", "portalLogout()")}      # what is seen there, and the way out
 TITLE, REFUSED = "نسخهٔ نمایشی", "این نسخهٔ نمایشی است و چیزی ذخیره یا فرستاده نمی‌شود"
 BROKEN = re.compile(r"\bundefined\b|\bNaN\b|\[object \w+\]|\{\{\w+\}\}")
 VISITORS = {
@@ -217,6 +218,33 @@ async def the_doors(visitor: Visitor):
     await page.click("nav a:has-text('پنل')")
     await page.wait_for_selector("#main-app", state="visible")
 
+    # who has gone out finds the door open again when they come back
+    for place, (inside, leave) in INSIDE.items():
+        await page.goto(visitor.base + place)
+        await page.wait_for_selector(inside, state="visible")
+        await page.evaluate(leave)
+        await page.wait_for_selector(inside, state="hidden")
+        await page.goto(visitor.base)
+        await page.goto(visitor.base + place)
+        await page.wait_for_selector(inside, state="visible")
+
+
+async def a_bad_line(visitor: Visitor):
+    """Every answer gets lost the first time it is asked for. That is no reason to show somebody a sign-in page."""
+    lost = set()
+
+    async def lose(route):
+        if route.request.url in lost:
+            return await route.continue_()
+        lost.add(route.request.url)
+        await route.abort()
+
+    await visitor.page.route("**/demo/data/**", lose)
+    for place, (inside, _) in INSIDE.items():
+        await visitor.page.goto(visitor.base + place)
+        await visitor.page.wait_for_selector(inside, state="visible")
+        await visitor.read(f"{place} on a bad line")
+
 
 def every_photo(site: Path, recording: Path, faults: list):
     """The pages load a photo when somebody gets to it. A missing one would wait for that."""
@@ -250,7 +278,8 @@ async def check(site: Path, recording: Path) -> list:
         await asyncio.gather(
             visit("answers", the_same_answers, recording), visit("clock", the_clock, moment),
             *[visit(who, every_page, listing, **looks) for who, looks in VISITORS.items()],
-            visit("buttons", nothing_happens, **VISITORS["desk"]), visit("doors", the_doors, **VISITORS["phone"]))
+            visit("buttons", nothing_happens, **VISITORS["desk"]), visit("doors", the_doors, **VISITORS["phone"]),
+            visit("bad line", a_bad_line, **VISITORS["desk"]))
         await browser.close()
     server.shutdown()
     return faults

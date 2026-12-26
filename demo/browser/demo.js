@@ -10,14 +10,23 @@
 
     // ── the server ─────────────────────────────────────────────────────────
 
+    // On a bad line a file gets lost now and then, and a panel that isn't told who
+    // is there shows its sign-in page.
+    async function patiently(ask) {
+        for (const pause of [300, 1000, 3000]) {
+            try { return await ask(); } catch (_) { await new Promise(done => setTimeout(done, pause)); }
+        }
+        return ask();
+    }
+
     const server = createServer({
         seconds: () => performance.now() / 1000,
-        load: async name => {
+        load: name => patiently(async () => {
             const file = await outside(`${site}demo/data/${name}?v=${version}`);
             if (!file.ok) throw new Error(`${name}: ${file.status}`);
             const text = rooted(await file.text(), site);
             return name.endsWith('.json') ? JSON.parse(text) : text;
-        },
+        }),
     });
     window.SorinDemo.server = server;
 
@@ -37,14 +46,11 @@
 
     window.Date = clock(Date, moment);
 
-    // The door is open the first time a tab gets here. After «خروج» it is shut, so
-    // that the sign-in page can be seen as well; it takes any name and password.
+    // The door is open to whoever comes, also to somebody who went out before. «خروج»
+    // shows the sign-in page then and there, and it takes any name and password.
     const [key, pocket] = { panel: ['sf_token', () => sessionStorage], portal: ['sf_portal_token', () => localStorage] }[page] || [];
     try {
-        if (key && !sessionStorage.getItem(`demo-${page}`)) {
-            sessionStorage.setItem(`demo-${page}`, 'opened');
-            pocket().setItem(key, 'demo');
-        }
+        if (key) pocket().setItem(key, 'demo');
     } catch (_) { /* no storage in this browser: the sign-in page is what they get */ }
 
     // ── the way out ────────────────────────────────────────────────────────
