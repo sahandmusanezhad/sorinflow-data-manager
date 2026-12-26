@@ -2194,7 +2194,7 @@ async function _loadDashboardWidgets() {
                     <div class="mi-ico"><i class="bi bi-house-door"></i></div>
                     <div class="mi-body">
                         <div class="mi-title">${esc(p.title) || '---'}</div>
-                        <div class="mi-sub">${p.city_name || '---'}${p.area ? ' · ' + formatNumber(p.area) + ' متر' : ''}${p.rooms != null ? ' · ' + formatNumber(p.rooms) + ' خواب' : ''}</div>
+                        <div class="mi-sub">${esc(p.city_name) || '---'}${p.area ? ' · ' + formatNumber(p.area) + ' متر' : ''}${p.rooms != null ? ' · ' + formatNumber(p.rooms) + ' خواب' : ''}</div>
                     </div>
                     <span class="mi-tag">${formatPrice(p.total_price || p.price || p.rent_price)}</span>
                 </div>`).join('')
@@ -2215,7 +2215,7 @@ async function _loadDashboardWidgets() {
                     <div class="mi-ico"><i class="bi bi-person"></i></div>
                     <div class="mi-body">
                         <div class="mi-title">${esc(l.property_title) || '---'}</div>
-                        <div class="mi-sub">${l.city_name || '---'}${l.phone_number ? ' · ' + l.phone_number : ''}</div>
+                        <div class="mi-sub">${esc(l.city_name) || '---'}${l.phone_number ? ' · ' + esc(l.phone_number) : ''}</div>
                     </div>
                     <span class="badge ${st.cls}">${st.label}</span>
                 </div>`;
@@ -2479,7 +2479,7 @@ async function loadProperties() {
                     // be appended to every title, short ones included.
                     property.title.length > 40 ? property.title.slice(0, 40) + '…' : property.title
                 )} ${agencyBadge(property)}</td>
-                <td data-l="شهر">${property.city_name || '---'}</td>
+                <td data-l="شهر">${esc(property.city_name) || '---'}</td>
                 <td data-l="متراژ">${formatNumber(property.area)} متر</td>
                 <td data-l="اتاق">${property.rooms != null ? formatNumber(property.rooms) : '---'}</td>
                 <td data-l="قیمت" class="pt-price">
@@ -2490,7 +2490,7 @@ async function loadProperties() {
                 </td>
                 <td data-l="شماره تماس" class="pt-phone">
                     ${property.phone_number 
-                        ? `<a href="tel:${safeTel(property.phone_number)}" class="text-success">${property.phone_number}</a>`
+                        ? `<a href="tel:${safeTel(property.phone_number)}" class="text-success">${esc(property.phone_number)}</a>`
                         : noPhoneCell(property)
                     }
                 </td>
@@ -2593,11 +2593,11 @@ async function viewProperty(id) {
                             <div class="col-md-6">
                                 <label class="text-muted small">کد ملک</label>
                                 <div><span class="serial-badge" style="font-size:1rem">${formatSerial(property.serial_no)}</span>
-                                     <code class="ms-2 text-muted" style="font-size:.72rem">${property.tag_number}</code></div>
+                                     <code class="ms-2 text-muted" style="font-size:.72rem">${esc(property.tag_number)}</code></div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">شناسه دیوار</label>
-                                <div><code>${property.divar_id}</code></div>
+                                <div><code>${esc(property.divar_id)}</code></div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">نوع آگهی</label>
@@ -2605,11 +2605,11 @@ async function viewProperty(id) {
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">نوع ملک</label>
-                                <div>${property.property_type || '---'}</div>
+                                <div>${esc(property.property_type) || '---'}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">دسته‌بندی</label>
-                                <div>${property.category_name || '---'}</div>
+                                <div>${esc(property.category_name) || '---'}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">دارای تصویر</label>
@@ -2691,7 +2691,7 @@ async function viewProperty(id) {
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">سن بنا</label>
-                                <div>${property.building_age || '---'}</div>
+                                <div>${esc(property.building_age) || '---'}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">جهت ساختمان</label>
@@ -2707,15 +2707,15 @@ async function viewProperty(id) {
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">وضعیت واحد</label>
-                                <div>${property.unit_status || '---'}</div>
+                                <div>${esc(property.unit_status) || '---'}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">نوع سند</label>
-                                <div>${property.document_type || '---'}</div>
+                                <div>${esc(property.document_type) || '---'}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="text-muted small">نوع کاربری</label>
-                                <div>${property.usage_type || '---'}</div>
+                                <div>${esc(property.usage_type) || '---'}</div>
                             </div>
                         </div>
                     </div>
@@ -2750,7 +2750,7 @@ async function viewProperty(id) {
                         <div class="row g-3">
                             <div class="col-md-4">
                                 <label class="text-muted small">شهر</label>
-                                <div><strong>${property.city_name || '---'}</strong></div>
+                                <div><strong>${esc(property.city_name) || '---'}</strong></div>
                             </div>
                             <div class="col-md-4">
                                 <label class="text-muted small">منطقه</label>
@@ -9179,7 +9179,7 @@ async function loadTasks() {
                 <td><span class="badge ${p.cls}">${p.label}</span></td>
                 <td><span class="badge ${s.cls}">${s.label}</span></td>
                 <td>${due}</td>
-                <td>${t.assigned_to || '—'}</td>
+                <td>${esc(t.assigned_to) || '—'}</td>
                 <td>
                     <button class="btn btn-xs btn-outline-primary" onclick="openTaskModal(${t.id})"><i class="bi bi-pencil"></i></button>
                     <button class="btn btn-xs btn-outline-danger" onclick="deleteTask(${t.id})"><i class="bi bi-trash"></i></button>
@@ -9505,7 +9505,7 @@ async function loadNotes() {
                     <p class="mb-1" style="white-space:pre-wrap;">${esc(n.content)}</p>
                     <button class="btn btn-xs btn-outline-danger ms-2" onclick="deleteNote(${n.id})"><i class="bi bi-trash"></i></button>
                 </div>
-                <small class="text-muted">${date}${n.created_by ? ' — ' + n.created_by : ''}</small>
+                <small class="text-muted">${date}${n.created_by ? ' — ' + esc(n.created_by) : ''}</small>
             </div>`;
         }).join('');
     } catch(e) { showToast('خطا', e.message, 'danger'); }
@@ -9558,7 +9558,7 @@ async function loadReminders() {
         tbody.innerHTML = data.items.map(r => {
             const dt = r.remind_at ? new Date(r.remind_at).toLocaleString('fa-IR') : '—';
             const channelLabel = r.channel === 'sms' ? '<span class="badge bg-primary">پیامک</span>' : '<span class="badge bg-secondary">در برنامه</span>';
-            const repeatLabel = { none: 'بدون تکرار', daily: 'روزانه', weekly: 'هفتگی', monthly: 'ماهانه' }[r.repeat] || r.repeat;
+            const repeatLabel = { none: 'بدون تکرار', daily: 'روزانه', weekly: 'هفتگی', monthly: 'ماهانه' }[r.repeat] || esc(r.repeat);
             const statusBadge = r.is_sent ? '<span class="badge bg-success">ارسال شده</span>' : '<span class="badge bg-warning text-dark">فعال</span>';
             return `<tr>
                 <td>${esc(r.title)}</td>

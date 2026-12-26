@@ -168,4 +168,36 @@ check('safeUrl() refuses a backslash-led path browsers read as another site', ()
     assert.equal(safeUrl('/images/a.jpg'), '/images/a.jpg');
 });
 
+// ── what a record brings into the page ───────────────────────────────────
+//
+// Every text of the record is hostile here, whatever its field is called, so
+// one that is added to these lists without esc() is caught as well. Names the
+// functions use and that don't matter to this lead to `nothing`.
+
+const HOSTILE = '<img src=x onerror=alert(1)>';
+const record = new Proxy({ id: 1, images: [HOSTILE], extra_attrs: { [HOSTILE]: HOSTILE }, ai_read_at: null, latitude: 35.7, longitude: 51.4 },
+    { get: (known, field) => (field in known ? known[field] : HOSTILE) });
+const nothing = new Proxy(function () {}, { get: (_, name) => (name === Symbol.toPrimitive ? () => '' : nothing), apply: () => nothing, construct: () => nothing });
+const put = {};
+const element = { set innerHTML(text) { put[running] += text; }, appendChild() {} };
+const known = {
+    esc, jsArg, safeUrl, safeTel: new Function('esc', `return ${extractFunction('safeTel')}`)(esc),
+    document: { getElementById: () => element, createElement: () => element, querySelector: () => null, querySelectorAll: () => [] },
+    apiCall: async address => (/\/\d+$/.test(address) ? record : { items: [record], total: 1, page: 1, pages: 1 }),
+    showToast: (title, text) => assert.fail(`${running}: ${text}`),
+};
+const world = new Proxy(known, { has: () => true, get: (_, name) => known[name] ?? globalThis[name] ?? (name === Symbol.unscopables ? undefined : nothing) });
+let running;
+for (running of ['loadProperties', 'viewProperty', '_loadDashboardWidgets', 'loadTasks', 'loadNotes', 'loadReminders']) {
+    put[running] = '';
+    await new Function('world', `with (world) { return async ${extractFunction(running)} }`)(world)(1);
+}
+
+check('no text of a home, a lead, a task, a note or a reminder is put into the page as HTML', () => {
+    for (const [name, page] of Object.entries(put)) {
+        assert.ok(page.includes('&lt;img src=x'), `${name} shows no record; does this test still reach it?`);
+        assert.deepEqual(page.match(/.{0,70}<img src=x/g) ?? [], [], name);
+    }
+});
+
 console.log(`${passed} checks passed`);
