@@ -93,7 +93,7 @@ def landing(text: str, site: str, repo: str) -> str:
     text = swap(text, 'href="/favicon.svg"', 'href="favicon.svg"')
     text = swap(text, "/dashboard/icons/", "dashboard/icons/")
     text = swap(text, "url('/dashboard/css/fonts/", "url('dashboard/css/fonts/", 2)
-    text = swap(text, 'href="/dashboard/"', 'href="dashboard/"', 3)
+    text = swap(text, 'href="/dashboard/"', 'href="dashboard/"', 4)
     return swap(text, 'href="/portal"', 'href="portal/"', 3)
 
 

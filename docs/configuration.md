@@ -184,7 +184,7 @@ can also be entered on the panel's backup screen.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `PUBLIC_AUTH_ENABLED` | `false` | Opens the portal. Set up SMS or e-mail first, because a visitor needs a code |
+| `PUBLIC_AUTH_ENABLED` | `false` | Opens the portal, and shows the ways to it on the landing page. Set up SMS or e-mail first, because a visitor needs a code |
 | `AUTH_SMS_PROVIDER` | `kavenegar` | `kavenegar`, `melipayamak` or `console`. The last one writes the code to the log and refuses to work in production |
 | `AUTH_CODE_LENGTH` | `5` | Digits in a code |
 | `AUTH_CODE_TTL_SECONDS` | `180` | How long it is valid |

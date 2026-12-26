@@ -1019,6 +1019,11 @@ def _with_push(html: str) -> str:
     return html.replace("KAVENEGAR_PUSH_APP_ID", app_id) if app_id else _PUSH_SCRIPT.sub("", html)
 
 
+def _with_sign_up(html: str) -> str:
+    """The landing page with the ways to the portal, where the public may sign up."""
+    return html.replace('data-sign-up="closed"', 'data-sign-up="open"') if settings.public_auth_enabled else html
+
+
 @app.get("/", response_class=HTMLResponse)
 async def root():
     """Serve the marketing landing page (cached; re-read only when the file changes)"""
@@ -1029,7 +1034,7 @@ async def root():
             _landing_cache["html"] = landing.read_text(encoding="utf-8")
             _landing_cache["mtime"] = mtime
         return HTMLResponse(
-            _with_push(_landing_cache["html"]),
+            _with_push(_with_sign_up(_landing_cache["html"])),
             headers={"Cache-Control": "public, max-age=300"},
         )
     return HTMLResponse('<meta http-equiv="refresh" content="0; url=/dashboard" />')

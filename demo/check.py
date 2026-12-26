@@ -132,7 +132,7 @@ async def every_page(visitor: Visitor, listing: int):
     page = visitor.page
     await page.goto(visitor.base)
     await visitor.read("the landing page")
-    await page.click("#panel-cta")
+    await page.click(".hero-ctas [href='dashboard/']:visible")
     await page.wait_for_selector("#main-app", state="visible")
     if not page.url.startswith(visitor.base + "dashboard/"):
         visitor.fault(f"the button on the landing page led to {page.url}")
