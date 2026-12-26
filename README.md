@@ -1,13 +1,17 @@
 <div align="center">
 
-<picture>
+<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/"><picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
 <img src="docs/readme/hero-light.webp" width="100%" alt="SorinFlow. The real panel on a laptop and a phone, on a marble desk beside a signed sale contract, a pen and the keys of a home, with Tehran and the Milad Tower behind them. A light in the shape of the infinity sign glows above the laptop. The Persian line under the name reads: from a Divar ad to a contract.">
-</picture>
+</picture></a>
 
 # SorinFlow
 
 **From a raw classified ad to a signed contract, in one Persian real-estate workspace.**
+
+<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/"><img src="docs/readme/demo-en.webp" width="330" alt="Open the live demo"></a>
+
+<sub>The real panel in your browser, with an invented agency's data. No password, nothing to install.<br>Go straight to <a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/dashboard/">the staff panel</a> or <a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/portal/">the customer portal</a>.</sub>
 
 [![CI](https://github.com/sahandmusanezhad/sorinflow-data-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/sahandmusanezhad/sorinflow-data-manager/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-6366f1?style=flat-square&logo=python&logoColor=white)](docs/development.md)
@@ -28,7 +32,8 @@ beside its own neighbourhood, and finds the customer who asked for that home.
 The consultant opens the panel to a list of calls worth making. When a call goes
 well, the visit, the deal and its paperwork are already in the same place.
 
-The whole thing starts with [one command](#run-it) and comes with sample data.
+Look around in the [live demo](https://sahandmusanezhad.github.io/sorinflow-data-manager/) first. On your own machine the whole thing
+starts with [one command](#run-it) and comes with sample data.
 
 ## One listing, start to finish
 
@@ -221,6 +226,7 @@ app/
   models/        database tables
 frontend/        staff panel, customer portal, landing page: HTML, CSS and JS as served
 migrations/      Alembic revisions
+demo/            the live demo: the same panel, without a server behind it
 tests/           pytest, run against a real PostgreSQL in CI
 k8s/ nginx/      running it on a server
 deploy/          a relay for servers that cannot reach Telegram

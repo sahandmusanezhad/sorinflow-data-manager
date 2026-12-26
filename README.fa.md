@@ -1,13 +1,17 @@
 <div align="center" dir="rtl">
 
-<picture>
+<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/"><picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
 <img src="docs/readme/hero-light.webp" width="100%" alt="سورین‌فلو. خود پنل روی یک لپ‌تاپ و یک گوشی، روی میزی از سنگ مرمر، کنار قرارداد فروشِ امضاشده، خودکار و کلید خانه؛ پشت سرشان تهران و برج میلاد است و چراغی به شکل بی‌نهایت بالای لپ‌تاپ روشن است. زیر نام نوشته شده: از آگهی دیوار تا قرارداد.">
-</picture>
+</picture></a>
 
 # سورین‌فلو
 
 **از آگهی دیوار تا قرارداد، در یک میز کار فارسی برای دفتر املاک**
+
+<a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/"><img src="docs/readme/demo-fa.webp" width="366" alt="نسخهٔ نمایشی را باز کنید"></a>
+
+<sub>خود پنل داخل مرورگر شما، با دادهٔ یک دفتر ساختگی؛ بدون رمز و بدون نصب.<br>مستقیم بروید به <a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/dashboard/">پنل کارمندها</a> یا <a href="https://sahandmusanezhad.github.io/sorinflow-data-manager/portal/">پورتال مشتری</a>.</sub>
 
 [![CI](https://github.com/sahandmusanezhad/sorinflow-data-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/sahandmusanezhad/sorinflow-data-manager/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-6366f1?style=flat-square&logo=python&logoColor=white)](docs/development.md)
@@ -26,7 +30,7 @@
 
 روز یک دفتر املاک با آگهی‌های دیگران شروع می‌شود. سورین‌فلو این آگهی‌ها را از [دیوار](https://divar.ir) جمع می‌کند، نوشتهٔ صاحب ملک را می‌خواند، قیمت را کنار قیمت همان محله می‌گذارد و مشتری‌ای را پیدا می‌کند که دنبال چنین خانه‌ای بود. مشاور پنل را باز می‌کند و فهرست تماس‌هایی را می‌بیند که ارزش گرفتن دارند. وقتی تماسی خوب پیش رفت، بازدید و معامله و کارهایش همان‌جا ثبت می‌شود.
 
-همه‌چیز با [یک دستور](#نصب-و-اجرا) بالا می‌آید و دادهٔ نمونه هم دارد.
+اول در [نسخهٔ نمایشی](https://sahandmusanezhad.github.io/sorinflow-data-manager/) چرخی بزنید. روی رایانهٔ خودتان هم همه‌چیز با [یک دستور](#نصب-و-اجرا) بالا می‌آید و دادهٔ نمونه دارد.
 
 ## یک آگهی، از اول تا آخر
 
@@ -223,6 +227,7 @@ docker compose -f docker-compose.local.yml down
 | `app/models` | جدول‌های پایگاه داده |
 | `frontend` | پنل، پورتال مشتری و صفحهٔ معرفی، با HTML و CSS و JS ساده |
 | `migrations` | تغییرهای پایگاه داده با Alembic |
+| `demo` | نسخهٔ نمایشی: همین پنل، بدون سرور پشتش |
 | `tests` | آزمون‌ها، روی PostgreSQL واقعی |
 | `k8s`، `deploy` و `scripts` | اجرا روی سرور |
 

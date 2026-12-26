@@ -164,6 +164,15 @@ class TestEveryLinkGoesSomewhere:
         lost = [_name(p) for p in PAGES if p not in seen and p.parent.name != ".github"]
         assert not lost, f"nothing links to {lost}"
 
+    @pytest.mark.parametrize("name", ["README.md", "README.fa.md"])
+    def test_the_demo_is_linked_where_it_is_published(self, name):
+        """GitHub Pages puts it at https://<owner>.github.io/<repository>/."""
+        owner, repository = REPO_URL.split("/")[3:5]
+        site = f"https://{owner}.github.io/{repository}/"
+        links = {link for link in _links(ROOT / name) if ".github.io" in link}
+        assert site in links, "the front page doesn't lead to the demo"
+        assert links <= {site, site + "dashboard/", site + "portal/"}
+
     def test_no_picture_is_left_over(self):
         """Pictures are the heaviest thing in the repository."""
         used = {link.rsplit("/", 1)[-1] for page in PAGES for link in _links(page)}
