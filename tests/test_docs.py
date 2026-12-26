@@ -258,6 +258,7 @@ def test_there_is_one_python_everywhere():
         "Dockerfile.local": r"uv venv --python (\d+\.\d+)",
         ".github/workflows/ci.yml": r'python-version: "([\d.]+)"',
         ".github/workflows/deploy.yml": r'python-version: "([\d.]+)"',
+        ".github/workflows/pages.yml": r'python-version: "([\d.]+)"',
         "requirements.lock": r"--python-version ([\d.]+)",
         "requirements-dev.lock": r"--python-version ([\d.]+)",
         "docs/development.md": r"[Pp]ython(?:-version)? ?(3\.\d+)",
