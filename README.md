@@ -2,7 +2,7 @@
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
-<img src="docs/readme/hero-light.webp" width="100%" alt="SorinFlow. A glowing infinity ribbon carries a raw classified ad in from the right, behind the real dashboard in the middle, and out on the left as a signed contract. The Persian line under the name reads: from a Divar ad to a contract.">
+<img src="docs/readme/hero-light.webp" width="100%" alt="SorinFlow. The real panel on a laptop and a phone, on a marble desk beside a signed sale contract, a pen and the keys of a home, with Tehran and the Milad Tower behind them. A light in the shape of the infinity sign glows above the laptop. The Persian line under the name reads: from a Divar ad to a contract.">
 </picture>
 
 # SorinFlow
@@ -34,7 +34,7 @@ The whole thing starts with [one command](#run-it) and comes with sample data.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/journey-dark.webp">
-<img src="docs/readme/journey-light.webp" width="100%" alt="Six cards on one ribbon. 1, Collected: a scheduled run finds the ad at the hour you saved. 2, Read: an AI agent turns its messy text into facts such as floor 4 of 5, single-page deed, parking, storage, lift, open to a swap. 3, Priced: 232 million toman per square metre, set beside 32 similar listings from the same district, whose middle is 234.5 million. 4, Matched: scored against what every customer has asked for, 99 percent for one of them. 5, Called: one tap per call, and the visit goes straight to the calendar. 6, Signed: the deal, its tasks and its reminders stay in one place.">
+<img src="docs/readme/journey-light.webp" width="100%" alt="Six cards on one line of light. The first four show one and the same home, the fifth a phone with the call queue, the last a signed contract. 1, Collected: a scheduled run finds the ad at the hour you saved. 2, Read: an AI agent turns its messy text into facts such as floor 4 of 5, single-page deed, lift, parking, storage, open to a swap. 3, Priced: 232 million toman per square metre, set beside the 25 sale ads of the same district, whose middle is 239 million. 4, Matched: scored against what every customer has asked for, 99 percent for one of them. 5, Called: one tap per call, and the visit goes straight to the calendar. 6, Signed: the deal, its tasks and its reminders stay in one place.">
 </picture>
 
 ## A tour
@@ -48,12 +48,12 @@ The whole thing starts with [one command](#run-it) and comes with sample data.
 
 <table>
 <tr>
-<td width="50%"><a href="docs/readme/property-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/property-dark.webp"><img src="docs/readme/property-light.webp" alt="A listing's window: the photo gallery, the labels the photo agent gave it, the title and the basic facts"></picture></a></td>
-<td width="50%"><a href="docs/readme/calls-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/calls-dark.webp"><img src="docs/readme/calls-light.webp" alt="The call queue: customers whose wish fits a new listing, each with a phone number, the reasons for the match and a score from 99 percent down"></picture></a></td>
+<td width="50%"><a href="docs/readme/property-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/property-dark.webp"><img src="docs/readme/property-light.webp" alt="A listing's window: a large photo of the living room, the labels the photo agent gave it, the title and the basic facts"></picture></a></td>
+<td width="50%"><a href="docs/readme/calls-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/calls-dark.webp"><img src="docs/readme/calls-light.webp" alt="The call queue: customers whose wish fits a new listing, each with a phone number, the reasons for the match and a score in percent"></picture></a></td>
 </tr>
 <tr>
 <td align="center"><sub><b>A listing.</b> Its photos, what the vision agent saw in them, and every fact in one window.</sub></td>
-<td align="center"><sub><b>Today's calls.</b> The customers whose wish fits a new ad, best fit first, each with the reasons written out.</sub></td>
+<td align="center"><sub><b>Today's calls.</b> The customers whose wish fits a new ad, newest first, each with a score and the reasons for it.</sub></td>
 </tr>
 <tr>
 <td><a href="docs/readme/calendar-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/calendar-dark.webp"><img src="docs/readme/calendar-light.webp" alt="A month in the Persian calendar, with visits, calls, contract meetings and tasks as coloured chips"></picture></a></td>
@@ -73,7 +73,7 @@ The whole thing starts with [one command](#run-it) and comes with sample data.
 </tr>
 <tr>
 <td><a href="docs/readme/ai-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/ai-dark.webp"><img src="docs/readme/ai-light.webp" alt="The AI screen: connection, cost today and this month, and a card with a switch for each of the six agents"></picture></a></td>
-<td><a href="docs/readme/forwarder-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/forwarder-dark.webp"><img src="docs/readme/forwarder-light.webp" alt="The SMS forwarder: two registered phones, and a list of codes with how many seconds each took to arrive"></picture></a></td>
+<td><a href="docs/readme/forwarder-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/forwarder-dark.webp"><img src="docs/readme/forwarder-light.webp" alt="The SMS forwarder: a registered phone with two SIM cards, and a list of codes with how many seconds each took to arrive"></picture></a></td>
 </tr>
 <tr>
 <td align="center"><sub><b>The AI screen.</b> What each agent cost today, and a switch for each one.</sub></td>
@@ -81,13 +81,14 @@ The whole thing starts with [one command](#run-it) and comes with sample data.
 </tr>
 </table>
 
-<img src="docs/readme/phones.webp" width="100%" alt="Four phones side by side showing the dashboard, the call queue, a listing and the calendar">
+<img src="docs/readme/phones.webp" width="100%" alt="Four phones side by side in front of Tehran at night, showing the dashboard, the call queue, a listing and the calendar">
 
 <p align="center"><sub><b>The same panel on a phone.</b> It installs from the browser and opens on today's calls.</sub></p>
 
 > [!NOTE]
-> Every picture shows the real application running on invented data. No real
-> listing, person or phone number appears, and the rooms are 3D renders.
+> Every screen is the real application running on invented data. No real
+> listing, person or phone number appears. The homes and the city are stock
+> photos, and [their photographers are named here](docs/readme/README.md).
 
 ## Six AI agents on a budget
 

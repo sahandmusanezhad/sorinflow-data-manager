@@ -2,7 +2,7 @@
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
-<img src="docs/readme/hero-light.webp" width="100%" alt="سورین‌فلو. روبانی درخشان به شکل بی‌نهایت، آگهی خام دیوار را از راست می‌آورد، از پشت داشبورد واقعی برنامه رد می‌کند و سمت چپ به شکل قرارداد امضاشده تحویل می‌دهد. زیر نام نوشته شده: از آگهی دیوار تا قرارداد.">
+<img src="docs/readme/hero-light.webp" width="100%" alt="سورین‌فلو. خود پنل روی یک لپ‌تاپ و یک گوشی، روی میزی از سنگ مرمر، کنار قرارداد فروشِ امضاشده، خودکار و کلید خانه؛ پشت سرشان تهران و برج میلاد است و چراغی به شکل بی‌نهایت بالای لپ‌تاپ روشن است. زیر نام نوشته شده: از آگهی دیوار تا قرارداد.">
 </picture>
 
 # سورین‌فلو
@@ -32,7 +32,7 @@
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/readme/journey-fa-dark.webp">
-<img src="docs/readme/journey-fa-light.webp" width="100%" alt="شش کارت روی یک روبان. ۱، جمع شد: اسکرپ زمان‌بندی‌شده سر ساعتی که ذخیره کرده‌اید آگهی را پیدا می‌کند. ۲، خوانده شد: یک ایجنت از متن شلوغ آگهی چند واقعیت مرتب بیرون می‌کشد: طبقهٔ ۴ از ۵، تک‌برگ، پارکینگ، انباری، آسانسور، قابل معاوضه. ۳، سنجیده شد: قیمت متری ۲۳۲ میلیون کنار ۳۲ آگهی مشابه همان محله، که میانه‌شان ۲۳۴٫۵ است. ۴، مشتری پیدا شد: با خواستهٔ تک‌تک مشتری‌ها سنجیده می‌شود و با یکی ۹۹ درصد می‌خواند. ۵، زنگ خورد: هر تماس یک ضربه است و بازدید خودش وارد تقویم می‌شود. ۶، قرارداد شد: معامله، وظیفه‌ها و یادآورهایش یک‌جا می‌مانند.">
+<img src="docs/readme/journey-fa-light.webp" width="100%" alt="شش کارت روی یک خط نور. چهارتای اول عکس‌های یک خانه‌اند، پنجمی گوشی‌ای با صف تماس و آخری قراردادی امضاشده. ۱، جمع شد: اسکرپ زمان‌بندی‌شده سر ساعتی که ذخیره کرده‌اید آگهی را پیدا می‌کند. ۲، خوانده شد: یک ایجنت از متن شلوغ آگهی چند واقعیت مرتب بیرون می‌کشد: طبقهٔ ۴ از ۵، تک‌برگ، آسانسور، پارکینگ، انباری، قابل معاوضه. ۳، سنجیده شد: قیمت متری ۲۳۲ میلیون کنار ۲۵ آگهی فروش همان محله، که میانه‌شان ۲۳۹ میلیون است. ۴، مشتری پیدا شد: با خواستهٔ تک‌تک مشتری‌ها سنجیده می‌شود و با یکی ۹۹ درصد می‌خواند. ۵، زنگ خورد: هر تماس یک ضربه است و بازدید خودش وارد تقویم می‌شود. ۶، قرارداد شد: معامله، وظیفه‌ها و یادآورهایش یک‌جا می‌مانند.">
 </picture>
 
 ## گشتی در برنامه
@@ -48,12 +48,12 @@
 
 <table>
 <tr>
-<td width="50%"><a href="docs/readme/property-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/property-dark.webp"><img src="docs/readme/property-light.webp" alt="پنجرهٔ یک آگهی: گالری عکس، برچسب‌هایی که ایجنت عکس زده، عنوان و مشخصات اصلی"></picture></a></td>
-<td width="50%"><a href="docs/readme/calls-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/calls-dark.webp"><img src="docs/readme/calls-light.webp" alt="صف تماس: مشتری‌هایی که خواسته‌شان به آگهی تازه می‌خورد، هرکدام با شماره، دلیل تطبیق و امتیاز، از ۹۹ درصد به پایین"></picture></a></td>
+<td width="50%"><a href="docs/readme/property-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/property-dark.webp"><img src="docs/readme/property-light.webp" alt="پنجرهٔ یک آگهی: عکس بزرگ پذیرایی، برچسب‌هایی که ایجنت عکس زده، عنوان و مشخصات اصلی"></picture></a></td>
+<td width="50%"><a href="docs/readme/calls-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/calls-dark.webp"><img src="docs/readme/calls-light.webp" alt="صف تماس: مشتری‌هایی که خواسته‌شان به آگهی تازه می‌خورد، هرکدام با شماره، دلیل تطبیق و امتیازی به درصد"></picture></a></td>
 </tr>
 <tr>
 <td align="center" dir="rtl"><sub><b>یک آگهی.</b> عکس‌ها، چیزی که هوش مصنوعی در آن‌ها دیده، و همهٔ مشخصات در یک پنجره.</sub></td>
-<td align="center" dir="rtl"><sub><b>تماس‌های امروز.</b> مشتری‌هایی که خواسته‌شان به آگهی تازه می‌خورد، بهترین‌ها اول، با دلیل نوشته‌شده.</sub></td>
+<td align="center" dir="rtl"><sub><b>تماس‌های امروز.</b> مشتری‌هایی که خواسته‌شان به آگهی تازه می‌خورد، تازه‌ترین‌ها اول، هرکدام با امتیاز و دلیلش.</sub></td>
 </tr>
 <tr>
 <td><a href="docs/readme/calendar-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/calendar-dark.webp"><img src="docs/readme/calendar-light.webp" alt="یک ماه از تقویم شمسی با بازدیدها، تماس‌ها، جلسه‌های قرارداد و کارها به شکل برچسب رنگی"></picture></a></td>
@@ -73,7 +73,7 @@
 </tr>
 <tr>
 <td><a href="docs/readme/ai-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/ai-dark.webp"><img src="docs/readme/ai-light.webp" alt="صفحهٔ هوش مصنوعی: وضعیت اتصال، هزینهٔ امروز و این ماه، و یک کارت با کلید روشن و خاموش برای هر شش ایجنت"></picture></a></td>
-<td><a href="docs/readme/forwarder-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/forwarder-dark.webp"><img src="docs/readme/forwarder-light.webp" alt="فرستندهٔ پیامک: دو گوشی ثبت‌شده و فهرست کدها با زمان رسیدن هرکدام"></picture></a></td>
+<td><a href="docs/readme/forwarder-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/forwarder-dark.webp"><img src="docs/readme/forwarder-light.webp" alt="فرستندهٔ پیامک: یک گوشی ثبت‌شده با دو سیم‌کارت، و فهرست کدها با زمان رسیدن هرکدام"></picture></a></td>
 </tr>
 <tr>
 <td align="center" dir="rtl"><sub><b>صفحهٔ هوش مصنوعی.</b> هر ایجنت امروز چقدر خرج کرده، با یک کلید برای هرکدام.</sub></td>
@@ -81,13 +81,13 @@
 </tr>
 </table>
 
-<img src="docs/readme/phones.webp" width="100%" alt="چهار گوشی کنار هم: داشبورد، صف تماس، یک آگهی و تقویم">
+<img src="docs/readme/phones.webp" width="100%" alt="چهار گوشی کنار هم روبه‌روی شب تهران: داشبورد، صف تماس، یک آگهی و تقویم">
 
 <p align="center" dir="rtl"><sub><b>همین پنل روی گوشی.</b> از داخل مرورگر نصب می‌شود و با تماس‌های امروز باز می‌شود.</sub></p>
 
 <div dir="rtl">
 
-> همهٔ تصویرها از خود برنامه گرفته شده‌اند، با دادهٔ ساختگی. هیچ آگهی، آدم یا شمارهٔ واقعی در آن‌ها نیست و اتاق‌ها رندر سه‌بعدی‌اند.
+> همهٔ صفحه‌ها خود برنامه‌اند، با دادهٔ ساختگی. هیچ آگهی، آدم یا شمارهٔ واقعی در آن‌ها نیست. خانه‌ها و شهر عکس‌های آزادند و [نام عکاس‌هایشان این‌جاست](docs/readme/README.md).
 
 ## شش ایجنت هوش مصنوعی با سقف هزینه
 
