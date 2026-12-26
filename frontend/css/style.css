@@ -2847,6 +2847,12 @@ body.filing-dragging .ftree-node, body.filing-dragging .folder-chip { outline: 1
 
 .btn-login[disabled] { opacity: .6; cursor: not-allowed; }
 
+/* Somebody is signed in and nobody answers: of the card, what is wrong and the
+   way out of it. */
+#login-page.waiting .login-card > :not(.login-logo):not(#login-error):not(#login-step-wait) {
+  display: none !important;
+}
+
 @media (max-width: 420px) {
   .pw-rules { grid-template-columns: 1fr; }
   .auth-links { flex-direction: column; align-items: stretch; text-align: center; }

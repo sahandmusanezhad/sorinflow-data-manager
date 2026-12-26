@@ -36,6 +36,8 @@ let _leadsDateTo   = '';   // Gregorian "YYYY-MM-DD"
 let _authToken = null;
 let _currentUser = null; // { username, role, full_name }
 let _totpSession = null; // temporary session token for TOTP step 2
+let _question = null;    // «who is here?», from the moment it is asked until it is answered
+let _questionTimer = null;
 
 // Where the session lives is the user's choice, not ours.
 //
@@ -57,6 +59,7 @@ function clearToken() {
     try { sessionStorage.removeItem('sf_token'); } catch (_) {}
     localStorage.removeItem('sf_token');
     _authToken = null; _currentUser = null; _totpSession = null;
+    _stopAsking();
 }
 
 // ═══ PWA — the panel as an app ══════════════════════════════════
@@ -608,14 +611,7 @@ async function _finishLogin(data) {
     // A visitor has no dashboard at all — send them to their own page rather
     // than rendering a shell with every nav item hidden.
     if (data.role === 'visitor') { window.location.href = '/portal'; return; }
-    _currentUser = { username: data.username, role: data.role, full_name: data.full_name, permissions: [] };
-    // The token says who you are; /me says what you may open. Nav is built from
-    // the second, so it always matches what the routers will allow.
-    try {
-        const me = await apiCall('/users/me');
-        if (me) _currentUser = { ...me, permissions: me.permissions || [] };
-    } catch (_) { /* fall back to an empty permission set */ }
-    showMainApp();
+    await openPanel();
 }
 
 function doLogout() {
@@ -1179,6 +1175,7 @@ function _setRoute(name) {
 
 addEventListener('hashchange', () => {
     if (_suppressHashNav) { _suppressHashNav = false; return; }
+    if (_question) return;   // the panel will open at whatever the address is by then
     const hash = location.hash;
     if (hash === '#/login' || hash === '#/login/') {
         if (!_currentUser) showLoginPage();
@@ -1200,6 +1197,7 @@ function showLoginPage() {
     document.title = 'SorinFlow — ورود';
     document.getElementById('login-page').style.display = 'flex';
     document.getElementById('main-app').style.display = 'none';
+    _cardWaits(false);
     // Reset to step 1 (login form)
     document.getElementById('login-step-1')?.classList.remove('d-none');
     document.getElementById('login-step-2')?.classList.add('d-none');
@@ -1214,6 +1212,21 @@ function showLoginPage() {
     document.getElementById('login-toggle-link') && (document.getElementById('login-toggle-link').style.display = '');
     document.getElementById('register-toggle-link') && (document.getElementById('register-toggle-link').style.display = 'none');
     document.getElementById('login-totp-code') && (document.getElementById('login-totp-code').value = '');
+}
+
+/** Somebody is signed in and nobody answers: the card says so in place of its forms. */
+function showNobodyAnswers() {
+    const page = document.getElementById('login-page');
+    if (page.classList.contains('waiting')) return;      // said once, not again after every try
+    page.style.display = 'flex';
+    _cardWaits(true);
+    showAuthAlert('ارتباط با سرور برقرار نشد.',
+                  'اینترنت خود را بررسی کنید. از حساب خود خارج نشده‌اید و با برقراری ارتباط، پنل خودکار باز می‌شود.', 'warn');
+}
+
+function _cardWaits(yes) {
+    document.getElementById('login-page').classList.toggle('waiting', yes);
+    document.getElementById('login-step-wait')?.classList.toggle('d-none', !yes);
 }
 
 function showMainApp() {
@@ -1281,33 +1294,74 @@ function applyRoleUI() {
     });
 }
 
-// Initialize on page load
-document.addEventListener('DOMContentLoaded', () => {
-    const token = getToken();
-    if (!token) {
+// ═══ Opening the panel ══════════════════════════════════════════
+//
+// The server says who is here and what they may open, so the nav is built from
+// its answer and not from whatever the token happens to claim. Only a 401 says
+// that nobody is. No line, a server that restarts, the page a network puts in
+// front of everything: those are no answer, and whoever is signed in stays
+// signed in. It is asked again until there is one.
+
+async function openPanel(pause = 1000) {
+    _stopAsking();
+    const question = _question = new AbortController();
+    _questionTimer = setTimeout(showNobodyAnswers, 5000);
+    _retryButton(false);
+    const user = await _whoIsHere(question);
+    if (question !== _question) return;            // asked anew meanwhile, or somebody signed out
+    clearTimeout(_questionTimer);
+    if (user === undefined) {
+        if (pause > 1000) showNobodyAnswers();     // one lost answer isn't worth a word
+        _retryButton(true);
+        _questionTimer = setTimeout(openPanel, pause, Math.min(pause * 2, 30000));
+        return;
+    }
+    _question = null;
+    if (!user) {
+        clearToken();
         _intendedRoute = _hashToSection(location.hash);
         showLoginPage();
         return;
     }
-    _authToken = token;
-    // Verify the token by fetching /me — which also tells us what this account
-    // may open, so the nav is built from the server's answer rather than from
-    // whatever the token happens to claim.
-    fetch(`${API_BASE}/users/me`, { headers: { 'Authorization': `Bearer ${token}` } })
-        .then(r => {
-            if (!r.ok) throw new Error('invalid');
-            return r.json();
-        })
-        .then(user => {
-            if (user.role === 'visitor') { window.location.href = '/portal'; return; }
-            _currentUser = { ...user, permissions: user.permissions || [] };
-            showMainApp();
-        })
-        .catch(() => {
-            clearToken();
-            _intendedRoute = _hashToSection(location.hash);
-            showLoginPage();
-        });
+    if (user.role === 'visitor') { window.location.href = '/portal'; return; }
+    _currentUser = { ...user, permissions: user.permissions || [] };
+    showMainApp();
+}
+
+/** The person; null if the server says that this sign-in is nobody's; undefined if it doesn't say. */
+async function _whoIsHere(question) {
+    const limit = setTimeout(() => question.abort(), 20000);
+    try {
+        const resp = await fetch(`${API_BASE}/users/me`, { headers: { 'Authorization': `Bearer ${getToken()}` }, signal: question.signal });
+        if (resp.status === 401) return null;
+        if (resp.ok) return await resp.json();
+    } catch (_) { /* no line, or a page where the answer should be */
+    } finally {
+        clearTimeout(limit);
+    }
+}
+
+function _stopAsking() {
+    clearTimeout(_questionTimer);
+    _question?.abort();
+    _question = null;
+}
+
+function _retryButton(on) {
+    const btn = document.getElementById('login-wait-btn');
+    if (!btn) return;
+    btn.disabled = !on;
+    btn.innerHTML = on ? '<i class="bi bi-arrow-clockwise"></i> تلاش دوباره'
+                       : '<span class="spinner-border spinner-border-sm"></span> در حال اتصال…';
+}
+
+addEventListener('online', () => { if (_question) openPanel(); });
+
+document.addEventListener('DOMContentLoaded', () => {
+    _authToken = getToken();
+    if (_authToken) { openPanel(); return; }
+    _intendedRoute = _hashToSection(location.hash);
+    showLoginPage();
 });
 
 

@@ -10,8 +10,8 @@
 
     // ── the server ─────────────────────────────────────────────────────────
 
-    // On a bad line a file gets lost now and then, and a panel that isn't told who
-    // is there shows its sign-in page.
+    // On a bad line a file gets lost now and then, and the panel asks for most of
+    // what it shows only once.
     async function patiently(ask) {
         for (const pause of [300, 1000, 3000]) {
             try { return await ask(); } catch (_) { await new Promise(done => setTimeout(done, pause)); }

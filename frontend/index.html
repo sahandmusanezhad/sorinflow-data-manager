@@ -117,6 +117,17 @@
 
         <div id="login-error" class="auth-alert err" role="alert" aria-live="assertive"></div>
 
+        <!-- ── Signed in, and nobody answers ────────────────────────────────
+             In place of the forms, see openPanel() in js/app.js. -->
+        <div id="login-step-wait" class="d-none">
+            <button type="button" id="login-wait-btn" class="btn-login" onclick="openPanel()" disabled>
+                <span class="spinner-border spinner-border-sm"></span> در حال اتصال…
+            </button>
+            <div class="auth-links" style="margin-top:.7rem;justify-content:center">
+                <button type="button" class="auth-link-btn" onclick="doLogout()">ورود با حساب دیگر</button>
+            </div>
+        </div>
+
         <!-- ── Step 1 · credentials ─────────────────────────────────────────
              A real <form>: Enter submits, and the browser offers to save the
              pair. The old markup was divs with onclick, which gives neither. -->
