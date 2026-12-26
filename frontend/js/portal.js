@@ -11,6 +11,8 @@ const TOKEN_KEY = 'sf_portal_token';
 
 let _pendingPhone = null;
 let _resendTimer = null;
+let _question = null;        // «who is here?», from the moment it is asked until it is answered
+let _questionTimer = null;
 
 // ─── helpers ───────────────────────────────────────────────
 function esc(s) {
@@ -63,12 +65,13 @@ async function api(path, opts = {}) {
   const tok = getToken();
   if (tok) headers['Authorization'] = 'Bearer ' + tok;
   const resp = await fetch(API + path, { ...opts, headers });
-  let data = {};
-  try { data = await resp.json(); } catch (_) {}
+  let data = {}, read = true;
+  try { data = await resp.json(); } catch (_) { read = false; }
   if (resp.status === 401) { clearToken(); showAuth(); throw new Error(detailText(data.detail) || 'نیاز به ورود مجدد'); }
-  if (!resp.ok) {
+  if (!resp.ok || !read) {               // not read: a page where the answer should be, as some networks send it
     const err = new Error(detailText(data.detail) || 'خطا در ارتباط با سرور');
     err.status = resp.status;            // callers need it to offer the right way out
+    err.detail = data.detail;
     err.retryAfter = data.retry_after || 0;
     throw err;
   }
@@ -227,20 +230,54 @@ async function doPortalLogin() {
 function portalLogout() { clearToken(); showAuth(); }
 
 // ─── views ──────────────────────────────────────────────────
-function showAuth() { show($('auth-view')); hide($('portal-view')); switchTab('login'); }
+function showAuth() { stopAsking(); showView('auth-view'); switchTab('login'); }
+function showView(id) { document.querySelectorAll('#auth-view, #wait-view, #portal-view').forEach(v => v.classList.toggle('hide', v.id !== id)); }
 
-async function showPortal() {
-  try {
-    const me = await api('/portal/me');
-    $('pt-name').textContent = me.full_name || 'کاربر';
-    $('pt-phone').textContent = me.phone || '';
-    hide($('auth-view')); show($('portal-view'));
-    syncDealFields();
-    await Promise.all([loadRequests(), loadTicket(me.ticket)]);
-  } catch (e) {
-    showAuth();
+/** Opens the customer's page. The form is only for somebody the application has
+ *  refused: without an answer they stay signed in, and it is asked again until
+ *  there is one. The same as openPanel() in app.js. */
+async function showPortal(pause = 1000) {
+  stopAsking();
+  const question = _question = new AbortController();
+  const limit = setTimeout(() => question.abort(), 20000);
+  _questionTimer = setTimeout(() => showView('wait-view'), 5000);
+  retryButton(false);
+  let me, trouble;
+  try { me = await api('/portal/me', { signal: question.signal }); } catch (e) { trouble = e; }
+  clearTimeout(limit);
+  if (question !== _question) return;    // refused with a 401, asked anew meanwhile, or signed out
+  clearTimeout(_questionTimer);
+  if (trouble && trouble.status === 403 && trouble.detail) {
+    showAuth(); showMsg($('auth-msg'), trouble.message, 'err');
+    return;
   }
+  if (trouble) {
+    showView('wait-view'); retryButton(true);
+    _questionTimer = setTimeout(showPortal, pause, Math.min(pause * 2, 30000));
+    return;
+  }
+  _question = null;
+  $('pt-name').textContent = me.full_name || 'کاربر';
+  $('pt-phone').textContent = me.phone || '';
+  showView('portal-view');
+  syncDealFields();
+  await Promise.all([loadRequests(), loadTicket(me.ticket)]);
 }
+
+function stopAsking() {
+  clearTimeout(_questionTimer);
+  if (_question) _question.abort();
+  _question = null;
+}
+
+function retryButton(on) {
+  const btn = $('wait-btn');
+  if (!btn) return;
+  btn.disabled = !on;
+  btn.innerHTML = on ? 'تلاش دوباره' : '<span class="spinner"></span> در حال اتصال…';
+}
+
+window.addEventListener('online', () => { if (_question) showPortal(); });
 
 function syncDealFields() {
   const rent = $('rq-deal').value === 'rent';
@@ -344,22 +381,22 @@ async function submitTicket() {
 
 // ─── boot ───────────────────────────────────────────────────
 (async function init() {
+  $('rg-phone').addEventListener('input', e => { e.target.value = toAsciiDigits(e.target.value); });
+  $('vf-code').addEventListener('input', e => { e.target.value = toAsciiDigits(e.target.value).replace(/\D/g, ''); });
+
+  if (getToken()) { hide($('auth-view')); showPortal(); } else { showAuth(); }
+
   // If public auth is off, this page should not pretend to work.
   try {
     const st = await fetch(API + '/public/auth/status').then(r => r.json());
-    if (!st.enabled) {
+    if (st.enabled === false) {
+      stopAsking();
       document.body.innerHTML = '<div class="center"><div class="card auth-card" style="text-align:center">'
         + '<div class="brand"><div class="logo">سورین‌فلو</div></div>'
         + '<p>ثبت‌نام کاربران به‌زودی فعال می‌شود.</p>'
         + '<p class="muted">کاربر پنل هستید؟ <a href="/dashboard">ورود به پنل</a></p></div></div>';
-      return;
     }
   } catch (_) { /* if status fails, still let them try to log in */ }
-
-  $('rg-phone').addEventListener('input', e => { e.target.value = toAsciiDigits(e.target.value); });
-  $('vf-code').addEventListener('input', e => { e.target.value = toAsciiDigits(e.target.value).replace(/\D/g, ''); });
-
-  if (getToken()) { await showPortal(); } else { showAuth(); }
 })();
 
 

@@ -273,4 +273,6 @@ close a circle and stop the application at start-up. The one exception is
 from the listing reader at the top.
 
 The three pages share no JavaScript. The panel and the portal use different token
-names, so a visitor's token can never be picked up by the panel.
+names, so a visitor's token can never be picked up by the panel. Each drops its token
+only when the server answers with a 401. Whatever else comes back, from nothing at all
+to the 502 of a proxy, is no answer: the page says so and asks again until it gets one.

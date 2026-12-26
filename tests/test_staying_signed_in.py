@@ -5,7 +5,8 @@ When the panel opens it asks who is there. Whatever came instead of an answer
 was taken for a no, and the sign-in was thrown away: nothing at all, because the
 line was down; the 502 of a proxy while the server restarted; the page a network
 puts in front of everything. On a phone the panel opens from its own copy, also
-without a line, so every lift cost somebody the password.
+without a line, so every lift cost somebody the password. The customers' page
+kept the sign-in, and showed the form all the same.
 
 Now it says that nobody answers, and asks again until somebody does.
 """
@@ -28,6 +29,7 @@ ANSWERS = {
     "hello": lambda route: route.fulfill(json=SOMEBODY),
     "hello, you may open nothing yet": lambda route: route.fulfill(json={**SOMEBODY, "permissions": []}),
     "no": lambda route: route.fulfill(status=401, json={"detail": "Invalid or expired token"}),
+    "you have the panel now": lambda route: route.fulfill(status=403, json={"detail": "این بخش برای کاربران عضو سایت است"}),
 }
 NOBODY_ANSWERS = "ارتباط با سرور برقرار نشد"
 
@@ -43,18 +45,19 @@ FROM_THE_START = """
     window.clearTimeout = timer => { if (held.has(timer)) held.get(timer).what = null; else clear(timer); };
     window.seen = new Set();
     document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
-        for (const id of ['login-username', 'login-step-wait'])
+        for (const id of ['login-username', 'login-step-wait', 'wait-view'])
             if (document.getElementById(id)?.offsetParent) seen.add(id);
     }).observe(document, { subtree: true, childList: true, attributes: true }));
 """
 
 
 class Page:
-    """The panel as somebody opens it who is signed in, and a server that says what the test wants."""
+    """The panel or the customers' page as somebody opens it who is signed in, and a server that says what the test wants."""
 
-    def __init__(self, browser, file: str, says: list, at: str = ""):
-        self.says, self.asked = list(says), 0
-        self.token, self.again = "sf_token", "#login-step-wait .btn-login"
+    def __init__(self, browser, file: str, says: list, at: str = "", status=lambda route: route.fulfill(json={"enabled": True})):
+        self.says, self.status, self.asked = list(says), status, 0
+        self.token, self.again = {"index.html": ("sf_token", "#login-step-wait .btn-login"),
+                                  "portal.html": ("sf_portal_token", "#wait-view .btn")}[file]
         self.page = page = browser.new_page()
         page.set_default_timeout(5000)
         page.add_init_script(FROM_THE_START)
@@ -66,9 +69,11 @@ class Page:
     def _answer(self, route):
         path = route.request.url.partition("//panel.test")[2].partition("?")[0]
         file = FRONTEND / path.removeprefix("/dashboard").strip("/")
-        if path == "/api/users/me":
+        if path in ("/api/users/me", "/api/portal/me"):
             self.asked += 1
             ANSWERS[self.says.pop(0) if len(self.says) > 1 else self.says[0]](route)     # the last one from then on
+        elif path == "/api/public/auth/status":
+            self.status(route)
         elif path == "/api/users/token":
             route.fulfill(json={**SOMEBODY, "access_token": "new"})
         elif file.is_file():
@@ -235,3 +240,65 @@ class TestThePanel:
         panel.page.fill("#login-username", "sara")
         panel.page.fill("#login-password", "anything")
         panel.page.click("#login-btn")
+
+
+class TestThePageOfTheCustomers:
+
+    @pytest.mark.parametrize("trouble", TROUBLE)
+    def test_no_answer_is_not_a_no(self, opened, trouble):
+        portal = opened("portal.html", [trouble])
+        portal.shows("#wait-view")
+        assert NOBODY_ANSWERS in portal.page.inner_text("#wait-view")
+        assert portal.signed_in() and not portal.page.is_visible("#li-id")
+
+    def test_a_question_that_hangs_is_called_off(self, opened):
+        portal = opened("portal.html", ["silence", "hello"], status=ANSWERS["silence"])
+        portal.hangs()
+        assert not portal.page.is_visible("#li-id") and not portal.has_shown("wait-view")
+        portal.time_passes(5)
+        portal.shows("#wait-view")
+        portal.time_passes(20)
+        portal.asks_again()
+        portal.shows("#portal-view")
+
+    def test_it_opens_by_itself(self, opened):
+        portal = opened("portal.html", ["no line", "a server that restarts", "hello"])
+        assert [portal.asks_again(), portal.asks_again()] == [[1], [2]]
+        portal.shows("#portal-view")
+        assert not portal.page.is_visible("#wait-view")
+
+    @pytest.mark.parametrize("sign", ["the button", "the line is back"])
+    def test_it_need_not_wait(self, opened, sign):
+        portal = opened("portal.html", ["no line", "hello"])
+        portal.shows("#wait-view .btn:enabled")
+        portal.page.click("#wait-view .btn") if sign == "the button" else portal.page.evaluate("dispatchEvent(new Event('online'))")
+        portal.shows("#portal-view")
+
+    def test_somebody_else_can_sign_in(self, opened):
+        portal = opened("portal.html", ["no line"])
+        portal.shows("#wait-view .btn:enabled")
+        portal.page.click("#wait-view .btn.ghost")
+        portal.shows("#li-id")
+        assert not portal.page.is_visible("#wait-view") and not portal.signed_in() and portal.time_passes(60) == []
+
+    def test_only_a_no_shows_the_form(self, opened):
+        portal = opened("portal.html", ["no"])
+        portal.shows("#li-id")
+        assert not portal.signed_in() and not portal.has_shown("wait-view")
+
+    def test_who_has_the_panel_now_is_told_so(self, opened):
+        portal = opened("portal.html", ["you have the panel now"])
+        portal.shows("#li-id")
+        assert "این بخش برای کاربران عضو سایت است" in portal.page.inner_text("#auth-msg") and not portal.has_shown("wait-view")
+
+    def test_an_older_page_opens_with_the_newer_script(self, opened):
+        portal = opened("portal.html", ["hello"])
+        portal.shows("#portal-view")
+        portal.page.evaluate("async () => { document.getElementById('wait-view').remove(); await showPortal(); }")
+        assert portal.asked == 2 and portal.page.is_visible("#portal-view")
+
+    def test_a_failure_is_not_a_sign_up_that_comes_soon(self, opened):
+        portal = opened("portal.html", ["hello"], status=TROUBLE["a server that fails"])
+        portal.shows("#portal-view")
+        portal.page.wait_for_timeout(100)
+        assert portal.page.is_visible("#portal-view")

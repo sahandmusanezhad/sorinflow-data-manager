@@ -70,6 +70,7 @@ input[dir="ltr"]{direction:ltr;text-align:left}
 .msg{padding:.7rem .9rem;border-radius:10px;font-size:.85rem;margin-top:1rem}
 .msg.err{background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.35);color:var(--err)}
 .msg.ok{background:rgba(47,191,113,.12);border:1px solid rgba(47,191,113,.35);color:var(--ok)}
+.msg.warn{background:rgba(240,169,44,.12);border:1px solid rgba(240,169,44,.35)}
 .hide{display:none !important}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
 @media(max-width:640px){.row{grid-template-columns:1fr}}
@@ -244,6 +245,20 @@ input[dir="ltr"]{direction:ltr;text-align:left}
       کاربر پنل هستید؟ <a href="/dashboard">ورود به پنل مدیریت</a>
     </p>
     <div class="trust">🔒 اتصال رمزنگاری‌شده · سورین‌فلو</div>
+  </div>
+</div>
+
+<!-- ═══════════ SIGNED IN, AND NOBODY ANSWERS ═══════════ -->
+<div id="wait-view" class="center hide">
+  <div class="card auth-card">
+    <div class="brand">
+      <div class="logo">سورین‌فلو</div>
+      <div class="muted">پورتال مشتریان املاک</div>
+    </div>
+    <div class="msg warn" role="alert">ارتباط با سرور برقرار نشد.
+      <span class="fix">اینترنت خود را بررسی کنید. از حساب خود خارج نشده‌اید و با برقراری ارتباط، صفحهٔ شما خودکار باز می‌شود.</span></div>
+    <button class="btn" id="wait-btn" onclick="showPortal()" disabled><span class="spinner"></span> در حال اتصال…</button>
+    <button class="btn ghost" onclick="portalLogout()">ورود با حساب دیگر</button>
   </div>
 </div>
 
