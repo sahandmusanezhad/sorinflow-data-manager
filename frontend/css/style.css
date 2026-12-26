@@ -3626,6 +3626,45 @@ tr.ai-log-bad td { background: rgba(239,68,68,.06) }
   #section-properties .table td:nth-child(2) { white-space: normal; min-width: 180px }
 }
 
+/* ── Tables on a tablet ─────────────────────────────────────────
+   Eight to ten columns, as far apart as on a desk, left no room for the last
+   one: the buttons of a row stood under each other or past the edge of the
+   card. Closer together the columns fit, and the buttons stay side by side.
+   (The members are cards below 901px.) */
+@media (min-width: 721px) and (max-width: 1199px) {
+  .table:not(.users-table) > :is(thead, tbody) > tr > :is(th, td) { padding-inline: .35rem }
+  .table:not(.users-table) > :is(thead, tbody) > tr > :first-child { padding-inline-start: .8rem }
+  .table:not(.users-table) > :is(thead, tbody) > tr > :last-child { padding-inline-end: .8rem }
+  .table td:has(> .btn + .btn):not(.job-actions) { white-space: nowrap }
+  #crm-customers-table td:nth-child(6) { white-space: nowrap }
+}
+@media (min-width: 721px) and (max-width: 1023px) {
+  #section-properties .table td { white-space: nowrap }
+  #section-properties .table td:nth-child(2) { white-space: normal; min-width: 120px }
+  .leads-table .leads-title { min-width: 120px }
+  .leads-table .status-quick { min-width: 100px }
+  .table.jobs-table > :is(thead, tbody) > tr > :nth-child(2) { padding-inline-start: .8rem }   /* the first one is hidden */
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .jobs-table > thead > tr > th:first-child, .jobs-table > tbody > tr > td:first-child:not([colspan]) { display: none }
+}
+@media (min-width: 901px) and (max-width: 1023px) {
+  /* the menu takes a quarter of the screen here: the proxies get the whole
+     width, as the jobs do, and the customers go without their number */
+  #section-proxies .col-md-4, #section-proxies .col-md-8 { width: 100% }
+  .jobs-table .job-actions { white-space: nowrap; max-width: none }
+  #crm-tab-customers .table th { white-space: normal }
+  #crm-tab-customers .table :is(th, td):first-child:not([colspan]) { display: none }
+  #crm-tab-customers .table :is(th, td):nth-child(2) { padding-inline-start: .8rem }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  /* the jobs stand beside the form: room for their buttons two by two */
+  .table.jobs-table > :is(thead, tbody) > tr > :nth-child(2) { padding-inline-start: .5rem }
+  .table.jobs-table > :is(thead, tbody) > tr > :last-child { padding-inline-end: .5rem }
+  .jobs-table .job-progress { min-width: 40px }
+  .jobs-table .job-actions { min-width: 70px }
+}
+
 /* ── تطبیق خودکار: the engine's cards on the call queue ─────── */
 .mq-card { border-right: 3px solid var(--accent2); }
 .mq-prop { font-size: .82rem; margin-top: .25rem; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }

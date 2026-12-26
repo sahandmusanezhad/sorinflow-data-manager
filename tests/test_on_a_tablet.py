@@ -5,6 +5,10 @@ A rule meant for phones reached up to 900px, and the layout phones really have
 ends at 720: in between, on a tablet held upright, the six controls over the
 homes stood in a narrow column beside an empty space. Held sideways, one button
 was left over and got a row of its own.
+
+In the lists the columns stood as far apart as on a desk, so what gave way was
+the last one: the buttons of a row broke into two or three lines, or were past
+the edge of the card.
 """
 import os
 import shutil
@@ -24,10 +28,26 @@ HOMES = [
     dict(id=3, serial_no=1343, title="زمین", city_name="اصفهان", area=72, rooms=None, listing_type="buy", total_price=9_000_000_000,
          contact_channel="unavailable", agency_suspected=True),
 ]
-SERVER = {"api/properties": HOMES}
+LEADS = [dict(id=home["id"], property_id=home["id"], serial_no=home["serial_no"], property_title=home["title"], city_name=home["city_name"],
+              area=home["area"], price=27_800_000_000, price_per_meter=232_000_000, phone_number="09120001200", status="new", notified=True,
+              created_at="2026-12-26T13:34:54", scraped_at="2026-12-26T13:33:54") for home in HOMES]
+CUSTOMERS = [dict(id=id, full_name=name, mobile1="09120000900", temperature=temperature, source=source, budget_max=29_500_000_000,
+                  desired_district="سعادت‌آباد، شهرک غرب", consultant_name="آرمان امینی", followups=[dict(date="1405/10/06", time="16:30")],
+                  created_at="2999-01-01T00:00:00") for id, name, temperature, source in ((113, "امید فراهانی", "hot", "in_person"),
+                                                                                         (114, "پریسا مهرگان", "warm", "portal"))]
+CONTACTS = [dict(id=1, name="ترانه سپهری", phone="09120001317", contact_type="owner", category="normal", city="خمینی‌شهر", tags="مالک,عجله دارد")]
+JOBS = [dict(job_id="c5e2037a", category_name="خرید آپارتمان", city_name="تهران", owner_name="نیلوفر راد", divar_phone="09120000011",
+             accounts_used=["09120000001", "09120000011"], status=status, progress=64, total_items=150, scraped_items=150, new_items=31,
+             updated_items=97, started_at="2026-12-26T13:17:54", can_resume=status == "failed") for status in ("running", "failed", "completed")]
+PROXIES = [dict(id=1, address="203.0.113.20", port=3128, is_working=True, success_count=140, fail_count=0, avg_response_time=0.42)]
+
+SERVER = {"api/properties": HOMES, "api/crm/leads": LEADS, "api/crm/customers": CUSTOMERS, "api/crm/contacts": CONTACTS,
+          "api/scraper/jobs": JOBS, "api/proxies": PROXIES}
+LISTS = {"homes": "#properties-table", "leads": "#crm-leads-table", "customers": "#crm-customers-table", "contacts": "#contacts-table",
+         "jobs": "#jobs-table", "proxies": "#proxies-table"}
 
 SHOWN = """async () => {
-    await loadProperties();
+    await Promise.all([loadProperties(), loadLeads(), loadCustomers(), loadContacts(), loadJobs(), loadProxies()]);
     initCityPicker('filter-city-picker', [{ name: 'تهران', province: 'تهران' }], { valueId: 'filter-city' });
     document.getElementById('login-page')?.remove();
     document.head.insertAdjacentHTML('beforeend', `<style>
@@ -47,11 +67,24 @@ PLACES = """() => {
         sideways: document.documentElement.scrollWidth - innerWidth,
     };
 }"""
+ROWS = """body => {
+    let box = document.querySelector(body); const rows = [...box.rows];
+    while (!/auto|scroll/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+    return {
+        beyond: box.scrollWidth - box.clientWidth,
+        rows: rows.map(row => [...row.cells].at(-1)).map(cell => [...cell.querySelectorAll('button, .btn')].filter(e => e.getClientRects().length)
+            .map(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })),
+    };
+}"""
+LINES = """cells => cells.map(selector => [...document.querySelectorAll(selector)].map(e => {
+    const text = document.createRange(); text.selectNodeContents(e);
+    return new Set([...text.getClientRects()].filter(r => r.width).map(r => Math.round(r.bottom))).size;
+}))"""
 
 
 @pytest.fixture(scope="module")
 def panel():
-    """The real page with its own scripts. The server behind it knows three homes and nothing else."""
+    """The real page with its own scripts. The server behind it knows a row or three of each list and nothing else."""
     def answer(route):
         asked = route.request.url.partition("//panel.test/")[2].partition("?")[0]
         if asked in SERVER:
@@ -126,3 +159,25 @@ class TestTheControlsOverTheHomes:
     def test_a_desk_keeps_all_six_in_one_row(self, panel, width):
         is_ = at(panel, width, PLACES)
         assert same_row(*(is_[name] for name in ("word", "city", "category", "search", "excel", "json")))
+
+
+class TestTheRowsOfAList:
+
+    @pytest.mark.parametrize("width", TABLETS)
+    @pytest.mark.parametrize("name", LISTS)
+    def test_the_buttons_stand_side_by_side_inside_the_card(self, panel, name, width):
+        is_ = at(panel, width, ROWS, LISTS[name])
+        assert len(is_["rows"]) in (1, 2, 3), "the panel didn't draw the rows"
+        assert is_["beyond"] <= 0, "past the edge of the card"
+        for buttons in is_["rows"]:
+            assert len(buttons) >= 2
+            if name == "jobs" and width >= 1024:    # the form stands beside them: two by two
+                assert len({round(b["top"]) for b in buttons}) <= 2
+            else:
+                assert max(b["top"] for b in buttons) < min(b["bottom"] for b in buttons)
+
+    @pytest.mark.parametrize("width", TABLETS)
+    def test_a_price_and_an_area_never_break(self, panel, width):
+        rents, areas, budgets = at(panel, width, LINES, ["#properties-table .pt-price small", "#properties-table td:nth-child(4)",
+                                                         "#crm-customers-table td:nth-child(6)"])
+        assert set(rents) == set(areas) == set(budgets) == {1}
