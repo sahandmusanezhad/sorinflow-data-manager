@@ -28,8 +28,10 @@ from sqlalchemy.orm import Session                          # noqa: E402
 from sqlalchemy.pool import NullPool                        # noqa: E402
 
 from app.auth.dependencies import get_current_user          # noqa: E402
-from app.database import get_db                             # noqa: E402
+from app.database import Base, get_db                       # noqa: E402
 from app.main import app                                    # noqa: E402
+from app.models.crm_models import Binder, Cabinet, Contact, Customer  # noqa: E402
+from app.models.lead import Lead                            # noqa: E402
 from app.models.property import Property                    # noqa: E402
 from app.models.user import User                            # noqa: E402
 from app.schemas import PropertyFilter                      # noqa: E402
@@ -55,9 +57,16 @@ def panel(tmp_path_factory):
     """The application with these homes behind it, for somebody who may see them."""
     path = tmp_path_factory.mktemp("listings") / "homes.db"
     engine = create_engine(f"sqlite:///{path}")
-    Property.__table__.create(engine)
+    Base.metadata.create_all(engine, tables=[model.__table__ for model in (Property, Lead, Customer, Contact, Cabinet, Binder)])
     with Session(engine) as session:
-        session.add_all(Property(serial_no=code, tag_number=f"T-{code}", divar_id=f"d{code}", url="", **home) for code, home in HOMES.items())
+        homes = {code: Property(serial_no=code, tag_number=f"T-{code}", divar_id=f"d{code}", url="", **home) for code, home in HOMES.items()}
+        session.add_all(homes.values())
+        session.flush()
+        for code in (1001, 1002):
+            number = HOMES[code]["phone_number"]
+            session.add_all([Lead(property_id=homes[code].id, property_title="", phone_number=number),
+                             Customer(full_name="مشتری", mobile1=number), Customer(full_name="مشتری", mobile2=number),
+                             Contact(name="مخاطب", phone=number), Contact(name="مخاطب", phone2=number)])
         session.commit()
     engine.dispose()
 
@@ -122,6 +131,19 @@ def test_a_number_somebody_entered_in_persian_digits_is_found_too(panel, typed):
 ])
 def test_what_is_no_phone_number_finds_none(panel, typed, found):
     assert on_the_screen(panel, {"search": typed}) == found
+
+
+@pytest.mark.parametrize("path, columns", [
+    ("/api/crm/leads", ["phone_number"]), ("/api/filing/files", ["phone_number"]),
+    ("/api/crm/customers", ["mobile1", "mobile2"]), ("/api/crm/contacts", ["phone", "phone2"]),
+])
+@pytest.mark.parametrize("stored", ["09120001143", "۰۹۳۵۱۲۰۴۴۵۵"])
+def test_the_other_lists_take_a_number_the_same_way(panel, path, columns, stored):
+    latin = stored.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
+    for typed in (latin, latin.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")), f"{latin[:4]} {latin[4:7]} {latin[7:]}", f"+98{latin[1:]}"):
+        rows = panel.get(path, params={"search": typed}).raise_for_status().json()["items"]
+        assert sorted(column for row in rows for column in columns if row[column] == stored) == columns, typed
+        assert len(rows) == len(columns), typed
 
 
 # ── the files ────────────────────────────────────────────────────────────────

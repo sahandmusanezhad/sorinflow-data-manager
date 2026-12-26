@@ -135,16 +135,16 @@ def to_compare(rows: dict, now: datetime, how_many: int = 28) -> list:
             min_rent_price=money("properties", "rent_price"), max_rent_price=money("properties", "rent_price"))),
         "/crm/leads": (dict(limit=[25], offset=[0, 25, 200, 500]), dict(
             status=["new", "contacted", "visit", "contract_meeting", "qualified", "closed", "rented", "rejected"],
-            search=words + codes + some("leads", "seller_name") + some("leads", "phone_number", 2) + some("leads", "district"),
+            search=words + codes + some("leads", "seller_name") + written(some("leads", "phone_number", 2)) + some("leads", "district"),
             category=values("leads", "category_name") + ["آپارتمان"], notified=["true", "false"],
             advertiser=["personal", "agency"], property_kind=["apartment", "villa", "old_house", "land", "shop", "office"],
             date_from=[day(0), day(-6), day(-30)], date_to=[day(0), day(-3)],
             price_min=money("leads", "price"), price_max=money("leads", "price"))),
         "/crm/customers": (dict(limit=[100], sort=["newest", "oldest", "name"]), dict(
-            search=words + some("customers", "full_name") + some("customers", "mobile1", 2) + some("customers", "desired_district"),
+            search=words + some("customers", "full_name") + written(some("customers", "mobile1", 2)) + some("customers", "desired_district"),
             temperature=["hot", "warm", "cold"], source=["in_person", "portal", "divar", "referral"])),
         "/crm/contacts": (dict(limit=[200]), dict(
-            search=words + some("contacts", "name") + some("contacts", "phone", 2),
+            search=words + some("contacts", "name") + written(some("contacts", "phone", 2)),
             contact_type=["owner", "landlord", "tenant", "seeker", "builder", "agency"], category=["VIP", "normal", "cold"])),
         "/crm/deals": (dict(limit=[100]), dict(status=["new", "negotiating", "contract", "closed", "cancelled"])),
         "/crm/tasks": (dict(limit=[100]), dict(status=["todo", "in_progress", "done"], priority=["urgent", "high", "medium", "low"])),
@@ -155,7 +155,7 @@ def to_compare(rows: dict, now: datetime, how_many: int = 28) -> list:
                           dict(event_type=values("calendar", "event_type") + ["zzz"])),
         "/filing/files": (dict(limit=[60], offset=[0, 60, 300], archived=["false", "true"]), dict(
             unfiled=yes, binder_id=values("files", "binder_id") + ["999"], tag=sorted({t for r in first["files"] for t in r["tags"]})[:4] + ["ZZZ"],
-            search=words + codes + some("files", "seller_name") + some("files", "phone_number", 2) + ["فوری"],
+            search=words + codes + some("files", "seller_name") + written(some("files", "phone_number", 2)) + ["فوری"],
             price_min=money("files", "price"), price_max=money("files", "price"), area_min=["60", "110"], area_max=["90", "150"],
             rooms_min=["2", "3"], district=some("files", "district") + ["سعادت"], property_type=["آپارتمان", "ویلا"],
             listing_type=["buy", "rent"], has_elevator=yes, has_parking=yes, has_storage=yes)),

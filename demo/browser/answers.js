@@ -59,7 +59,7 @@
             filters: {
                 status: is('status'), city: is('city_name'), category: has('category_name'), notified: truth('notified'),
                 price_min: from(r => r.price), price_max: upTo(r => r.price),
-                search: needs(trimmed(either(has('property_title', 'notes', 'phone_number', 'seller_name'), code, behind(has('address', 'district', 'neighborhood', 'description'))))),
+                search: needs(trimmed(either(has('property_title', 'notes', 'phone_number', 'seller_name'), number('phone_number'), code, behind(has('address', 'district', 'neighborhood', 'description'))))),
                 advertiser: needs(typed => {
                     const agency = more => more.agency_suspected === true || more.advertiser_type === 'agency';
                     return typed === 'agency' ? (row, more) => agency(more) : typed === 'personal' ? (row, more) => !agency(more) : () => true;
@@ -76,9 +76,9 @@
         },
         '/crm/customers': {
             file: q => ({ oldest: 'customers-oldest', name: 'customers-name' })[q.sort] || 'customers', chooses: ['sort'],
-            filters: { search: trimmed(has('full_name', 'mobile1', 'mobile2', 'desired_district', 'consultant_name')), temperature: is('temperature'), source: is('source') },
+            filters: { search: trimmed(either(has('full_name', 'mobile1', 'mobile2', 'desired_district', 'consultant_name'), number('mobile1', 'mobile2'))), temperature: is('temperature'), source: is('source') },
         },
-        '/crm/contacts': { file: 'contacts', filters: { search: has('name', 'phone', 'phone2'), contact_type: is('contact_type'), category: is('category') } },
+        '/crm/contacts': { file: 'contacts', filters: { search: either(has('name', 'phone', 'phone2'), number('phone', 'phone2')), contact_type: is('contact_type'), category: is('category') } },
         '/crm/deals': { file: 'deals', filters: { status: is('status'), deal_type: is('deal_type') } },
         '/crm/tasks': { file: 'tasks', filters: { status: is('status'), priority: is('priority') } },
         '/crm/reminders': { file: 'reminders', filters: { is_sent: truth('is_sent') } },
@@ -94,7 +94,7 @@
                 unfiled: typed => typed === 'true' ? row => row.binder_id == null : () => true,
                 binder_id: (typed, { folders }, q) => q.unfiled === 'true' ? () => true : row => row.binder_id === Number(typed) || (folders[typed] || []).includes(row.binder_id),
                 tag: typed => { const found = like(typed); return row => row.tags.length > 0 && found(row.tags.join('، ')); },
-                search: needs(trimmed(either(has('title', 'district', 'seller_name', 'phone_number'), code, typed => {
+                search: needs(trimmed(either(has('title', 'district', 'seller_name', 'phone_number'), number('phone_number'), code, typed => {
                     const found = like(typed);
                     return (row, more) => found(more.address) || (row.tags.length > 0 && found(row.tags.join('، ')));
                 }))),

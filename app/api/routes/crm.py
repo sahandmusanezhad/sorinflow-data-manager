@@ -16,7 +16,7 @@ from loguru import logger
 from app.database import get_db
 from app.config import get_settings
 from app.models.lead import Lead
-from app.models.property import Property, allocate_serial_no, typed_serial
+from app.models.property import Property, allocate_serial_no, typed_serial, with_the_number
 from app.models.crm_models import (
     Contact, Deal, Note, Task, Reminder, SmsLog, Customer, DailyPerformance,
     ActivityLog, CalendarEvent, CustomerMatch, PriceAlert,
@@ -117,6 +117,7 @@ def _apply_lead_filters(
             Lead.notes.ilike(term),
             Lead.phone_number.ilike(term),
             Lead.seller_name.ilike(term),
+            *with_the_number(raw, Lead.phone_number),
             prop_match,
         ))
     if notified is not None:
@@ -1329,6 +1330,7 @@ def _apply_contact_filters(query, *, search=None, contact_type=None, category=No
             Contact.name.ilike(f"%{search}%"),
             Contact.phone.ilike(f"%{search}%"),
             Contact.phone2.ilike(f"%{search}%"),
+            *with_the_number(search, Contact.phone, Contact.phone2),
         ))
     if contact_type:
         query = query.where(Contact.contact_type == contact_type)
@@ -1580,6 +1582,7 @@ def _apply_customer_filters(query, *, search=None, temperature=None,
             Customer.full_name.ilike(term),
             Customer.mobile1.ilike(term),
             Customer.mobile2.ilike(term),
+            *with_the_number(search, Customer.mobile1, Customer.mobile2),
             Customer.desired_district.ilike(term),
             Customer.consultant_name.ilike(term),
         ))

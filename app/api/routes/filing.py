@@ -19,7 +19,7 @@ from app.auth.permissions import STAFF_ROLES
 from app.auth.dependencies import get_current_user
 from app.database import get_db
 from app.models.crm_models import Binder, Cabinet
-from app.models.property import Property, typed_serial
+from app.models.property import Property, typed_serial, with_the_number
 from app.models.user import User
 
 router = APIRouter()
@@ -488,7 +488,8 @@ async def list_files(
         term = f"%{raw}%"
         filters = [Property.title.ilike(term), Property.address.ilike(term),
                    Property.district.ilike(term), Property.seller_name.ilike(term),
-                   Property.phone_number.ilike(term), Property.tags.ilike(term)]
+                   Property.phone_number.ilike(term), Property.tags.ilike(term),
+                   *with_the_number(raw, Property.phone_number)]
         if (serial := typed_serial(raw)) is not None:
             filters.append(Property.serial_no == serial)
         q = q.where(or_(*filters))
