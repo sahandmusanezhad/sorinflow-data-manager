@@ -122,6 +122,25 @@ class TestTheGuideIsAboutTheAppTheOfficeHas:
         assert "SIM 1 ← 09120000001" in is_["text"] and "SIM 2 ← 09120000011" in is_["text"]
         assert ("QR" in is_["text"]) == bool(repo)
 
+    @pytest.mark.parametrize("repo", ["", "an-office/its-app"])
+    def test_each_number_stands_next_to_its_own_sim(self, panel, guide, repo):
+        """The line is read from the right. «SIM 1» and «SIM 2» changed places in it, and each stood at the other's number."""
+        guide(repo=repo, sim_phone2="09120000011")
+        seen = panel.evaluate("""words => {
+            const box = document.getElementById('fw-guide-body'), note = [...box.querySelectorAll('.fw-note')].find(n => n.textContent.includes('SIM 2'));
+            document.body.replaceChildren(box);
+            return words.map(word => {
+                const texts = document.createTreeWalker(note, NodeFilter.SHOW_TEXT), place = document.createRange();
+                while (!texts.nextNode().data.includes(word));
+                const at = texts.currentNode.data.indexOf(word);
+                place.setStart(texts.currentNode, at); place.setEnd(texts.currentNode, at + word.length);
+                const { left, top } = place.getBoundingClientRect();
+                return { word, left, top };
+            });
+        }""", ["SIM 1", "09120000001", "SIM 2", "09120000011"])
+        assert max(it["top"] for it in seen) - min(it["top"] for it in seen) < 5, "they are all on one line"
+        assert [it["word"] for it in sorted(seen, key=lambda it: -it["left"])] == ["SIM 1", "09120000001", "SIM 2", "09120000011"]
+
     def test_nobody_is_sent_to_scan_what_is_not_there(self, panel, guide):
         """A new key or number means setting the phone up again. How, the guide knows."""
         says = guide()["says"]

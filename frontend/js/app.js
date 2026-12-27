@@ -6772,8 +6772,8 @@ async function fwGuide(id, cfg) {
             </div>
             ${(c.rules_sim2 || []).length ? `
             <div class="fw-note mt-2"><b>گوشی دو سیم‌کارته:</b> ${own ? `کد QR بالا هر دو شماره را دارد و برنامهٔ ${app}
-              خودش برای هر سیم‌کارت یک جفت قانون می‌سازد` : 'هر سیم‌کارت دو قانون خودش را می‌خواهد'} (SIM 1 ← <span dir="ltr">${esc(c.accounts[0])}</span>،
-              SIM 2 ← <span dir="ltr">${esc(c.accounts[1])}</span>). ${own ? 'در برنامهٔ عمومی،' : 'در قانون‌های بالا «SIM slot = 1» را انتخاب کنید و'} همین دو قانون را یک بار دیگر
+              خودش برای هر سیم‌کارت یک جفت قانون می‌سازد` : 'هر سیم‌کارت دو قانون خودش را می‌خواهد'} (<span dir="rtl">SIM 1 ← <span dir="ltr">${esc(c.accounts[0])}</span></span>،
+              <span dir="rtl">SIM 2 ← <span dir="ltr">${esc(c.accounts[1])}</span></span>). ${own ? 'در برنامهٔ عمومی،' : 'در قانون‌های بالا «SIM slot = 1» را انتخاب کنید و'} همین دو قانون را یک بار دیگر
               با «SIM slot = 2» و این قالب‌ها بسازید:</div>
             <div class="fw-fields">
               ${_fwCopyRow('قالب پیام — سیم‌کارت دوم، اطلاعات تماس', c.rules_sim2[0].template)}
