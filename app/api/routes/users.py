@@ -151,7 +151,7 @@ async def _login_passed(request: Request, key: str, done: bool) -> None:
 
 
 def _mask_email(addr: str) -> str:
-    """s***n@gmail.com — enough to know which inbox, not enough to read out."""
+    """s***a@gmail.com — enough to know which inbox, not enough to read out."""
     addr = (addr or "").strip()
     if "@" not in addr:
         return ""

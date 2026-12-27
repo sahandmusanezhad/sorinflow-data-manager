@@ -425,7 +425,7 @@ class TokenResponse(BaseModel):
     # can say which one it is asking for rather than guessing.
     requires_email_code: bool = False
     email_session: Optional[str] = None
-    # Where it went, masked — «کد به s***n@gmail.com فرستاده شد» tells someone
+    # Where it went, masked — «کد به s***a@gmail.com فرستاده شد» tells someone
     # which inbox to open without printing the address on a shared screen.
     email_hint: Optional[str] = None
 

@@ -258,8 +258,8 @@ docker compose -f docker-compose.local.yml down
 
 ## سازندگان و مجوز
 
-سورین‌فلو را یک تیم کوچک در تکسو ساخت و همان سیستمی است که پشت sorinflow.com کار می‌کند. این ریپو را [Sahand Musanezhad](https://github.com/sahandmusanezhad)، یکی از برنامه‌نویس‌های همان تیم، نگه می‌دارد. اینجا نسخهٔ تمیزشدهٔ کد است، بدون تاریخچهٔ قدیمی.
+سورین‌فلو همان سیستمی است که پشت sorinflow.com کار می‌کند. این ریپو را [Sahand Musanezhad](https://github.com/sahandmusanezhad)، یکی از برنامه‌نویس‌هایش، نگه می‌دارد. اینجا نسخهٔ تمیزشدهٔ کد است، بدون تاریخچهٔ قدیمی.
 
-با [مجوز MIT](LICENSE) منتشر شده و حق نشرش با Tecso-Dev است. قلم پنل «استعداد» است و کتابخانه‌های Bootstrap، Bootstrap Icons، Chart.js، jQuery، Lottie، persian-date، persian-datepicker و QRCode.js از سرور خودش بارگذاری می‌شوند.
+با [مجوز MIT](LICENSE) منتشر شده است. قلم پنل «استعداد» است و کتابخانه‌های Bootstrap، Bootstrap Icons، Chart.js، jQuery، Lottie، persian-date، persian-datepicker و QRCode.js از سرور خودش بارگذاری می‌شوند.
 
 </div>

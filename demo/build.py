@@ -88,7 +88,7 @@ def landing(text: str, site: str, repo: str) -> str:
     text = swap(text, '<span class="ph-url">sorinflow.com/dashboard</span>', '<span class="ph-url">sorinflow/dashboard</span>')
     text = swap(text, '<a class="pill ghost-hide" href="#contact">تماس</a>', '<a class="pill ghost-hide" href="#contact">متن‌باز</a>')
     text = swap(text, '<a href="#contact">تماس با ما</a>', '<a href="#contact">متن‌باز</a>')
-    text = swap(text, '<a href="https://github.com/Tecso-Dev" target="_blank" rel="noopener" style="display:inline-flex',
+    text = swap(text, '<a href="https://github.com/sahandmusanezhad/sorinflow-data-manager" target="_blank" rel="noopener" style="display:inline-flex',
                 f'<a href="{repo}" target="_blank" rel="noopener" style="display:inline-flex')
     text = swap(text, 'href="/favicon.svg"', 'href="favicon.svg"')
     text = swap(text, "/dashboard/icons/", "dashboard/icons/")

@@ -267,11 +267,11 @@ vulnerability [privately](SECURITY.md), never in a public issue.
 
 ## Credits and licence
 
-SorinFlow was built by a small team at Tecso as the system behind sorinflow.com.
+SorinFlow is the system behind sorinflow.com.
 [Sahand Musanezhad](https://github.com/sahandmusanezhad), one of its developers,
 maintains this repository. It holds a cleaned copy of the code, without the old
 history.
 
-Released under the [MIT License](LICENSE), copyright Tecso-Dev. The panel is set
-in Estedad and ships Bootstrap, Bootstrap Icons, Chart.js, jQuery, Lottie,
-persian-date, persian-datepicker and QRCode.js from its own server.
+Released under the [MIT License](LICENSE). The panel is set in Estedad and ships
+Bootstrap, Bootstrap Icons, Chart.js, jQuery, Lottie, persian-date,
+persian-datepicker and QRCode.js from its own server.

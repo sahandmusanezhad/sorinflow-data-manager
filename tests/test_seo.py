@@ -132,4 +132,20 @@ class TestWhatTheLandingPageSays:
         org = next(n for n in json.loads(blob.group(1))["@graph"] if n["@type"] == "Organization")
         assert org["email"] in LANDING
         assert org["telephone"].replace("+98", "0") == "09120000000"
-        assert "Tecso" in LANDING
+
+    def test_the_product_is_the_only_maker_it_names(self):
+        blob = re.search(r'<script type="application/ld\+json">(.*?)</script>', LANDING, re.S)
+
+        def names(node):
+            if isinstance(node, dict):
+                if node.get("@type") == "Organization":
+                    yield node["name"]
+                node = list(node.values())
+            if isinstance(node, list):
+                for part in node:
+                    yield from names(part)
+        assert list(names(json.loads(blob.group(1)))) == ["سورین‌فلو"]
+
+    def test_github_is_where_the_code_is(self):
+        assert set(re.findall(r'href="(https://github\.com/[^"]+)"', LANDING)) == {
+            "https://github.com/sahandmusanezhad/sorinflow-data-manager"}
