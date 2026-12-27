@@ -191,11 +191,16 @@ def health(device: ForwarderDevice, *, now: Optional[datetime] = None) -> dict:
     seen = _age(device.last_seen_at)
     code = _age(device.last_code_at)
     online = seen is not None and seen < ONLINE_WINDOW
+    # Only a heartbeat carries these. An app without one says nothing between
+    # two messages, so its silence tells nothing about the phone.
+    reports = device.battery is not None or bool(device.network or device.app_version)
 
     if not device.is_active:
         state, fa = "disabled", "غیرفعال شده"
     elif seen is None:
         state, fa = "never_seen", "هنوز وصل نشده — برنامه را روی گوشی تنظیم کنید"
+    elif not online and not reports:
+        state, fa = "quiet", "این برنامه فقط هنگام رسیدن پیامک خبر می‌دهد"
     elif not online:
         state, fa = "offline", "گوشی خاموش است یا اینترنت ندارد"
     elif code is None:
@@ -207,6 +212,7 @@ def health(device: ForwarderDevice, *, now: Optional[datetime] = None) -> dict:
         "state": state,
         "message_fa": fa,
         "online": online,
+        "reports": reports,
         "seconds_since_seen": int(seen) if seen is not None else None,
         "seconds_since_code": int(code) if code is not None else None,
         "battery": device.battery,

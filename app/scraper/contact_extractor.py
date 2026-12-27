@@ -584,7 +584,11 @@ class ContactExtractor:
                     else:
                         d = mine[0]
                         h = _fw.health(d)
-                        if h["state"] != "ok":
+                        if h["state"] == "quiet":
+                            fw_line = (f"\n\nفرستندهٔ پیامک «{d.label or d.device_id}» "
+                                       "هنوز کدی نفرستاده. «ارسال دوباره کد» را بزنید؛ اگر "
+                                       "باز هم نیامد، باتری و اینترنت گوشی را ببینید.")
+                        elif h["state"] != "ok":
                             fw_line = (f"\n\nفرستندهٔ پیامک «{d.label or d.device_id}» "
                                        f"مشکل دارد: {h['message_fa']}")
                         else:

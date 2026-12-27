@@ -5739,7 +5739,7 @@ function _otp2SetMode(phone, forwarders) {
     } else {
         el.className = 'badge bg-secondary';
         el.textContent = 'دستی';
-        el.title = 'برای این شماره گوشی‌ای متصل نیست';
+        el.title = 'گوشی‌ای برای این شماره خبری نفرستاده؛ اگر کد خودش نرسید، دستی وارد کنید';
     }
 }
 
@@ -6361,6 +6361,7 @@ const FW_STATE = {
     offline:      { cls: 'bg-danger',                 fa: 'آفلاین' },
     never_seen:   { cls: 'bg-secondary',              fa: 'هنوز وصل نشده' },
     no_codes_yet: { cls: 'bg-warning text-dark',      fa: 'وصل، بدون کد' },
+    quiet:        { cls: 'bg-secondary',              fa: 'آخرین پیام' },      // and when that was: nothing else is known
     disabled:     { cls: 'bg-secondary',              fa: 'غیرفعال' },
 };
 
@@ -6391,7 +6392,7 @@ async function loadForwarders() {
             return `<tr>
                 <td>${esc(dv.label || '—')}<div class="small text-muted" dir="ltr">${esc(dv.device_id)}</div></td>
                 <td>${_fwSimsCell(dv)}</td>
-                <td><span class="badge ${st.cls}">${st.fa}</span>
+                <td><span class="badge ${st.cls}">${st.fa}${h.state === 'quiet' ? ' ' + _fwAgo(h.seconds_since_seen) : ''}</span>
                     <div class="small text-muted">${esc(h.message_fa || '')}</div></td>
                 <td class="small">${_fwAgo(h.seconds_since_code)}</td>
                 <td class="small">${formatNumber(dv.codes_forwarded || 0)}</td>

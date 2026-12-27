@@ -161,19 +161,20 @@ Both go to `https://your-domain/api/scraper/otp-inbound` with the headers
 `X-Forwarder-Id` and `X-OTP-Secret`, and with this body:
 
 ```text
-{"kind":"contact","account":"<the SIM's number>","code":"%Regex=Code:\\s*(\\d{6})%",
- "text":"%text%","sim":"%sim%","sentStamp":%sentStamp%,"receivedStamp":%receivedStamp%,
- "battery":%battery%,"network":"%network%"}
+{"kind":"contact","account":"<the SIM's number>","text":"%text%","sim":"%sim%",
+ "sentStamp":%sentStamp%,"receivedStamp":%receivedStamp%}
 ```
 
-An app without the `%Regex=…%` feature sends that text as it is. The server notices and
-reads the code from `text`.
+The server reads the code from `text`.
 
 ## When codes do not arrive
 
 The panel shows two separate facts about each phone. **Online** means a heartbeat came in
 the last 10 minutes. **Delivering** means codes have come through. A phone can be online
 and deliver nothing, for example with a wrong text filter.
+
+An app without a heartbeat says nothing between two messages. The panel then shows when the
+last message came, and does not call the phone offline.
 
 | What you see | Look at |
 |---|---|
@@ -183,8 +184,8 @@ and deliver nothing, for example with a wrong text filter.
 | Codes arrive late | the two times in the log. Sent to received is the mobile carrier, received to server is the phone. |
 | «ساعت گوشی» in the log | set the phone's date and time to automatic |
 
-A phone that worked and then went quiet sends its owner one e-mail with the steps to
-check, and another one only after 12 hours.
+When a phone with a heartbeat worked and then goes quiet, its owner gets one e-mail with
+the steps to check, and another one only after 12 hours.
 
 For a graph, `/metrics` has the histogram `sorinflow_otp_delivery_seconds`: the seconds
 from Divar sending the SMS to the code being typed.

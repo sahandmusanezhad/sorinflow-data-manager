@@ -121,7 +121,8 @@ async def sweep() -> dict:
             for d in rows:
                 checked += 1
                 h = fw.health(d)
-                if h["state"] not in ("offline", "no_codes_yet"):
+                # An app that never reports cannot miss a report.
+                if not h["reports"] or h["state"] not in ("offline", "no_codes_yet"):
                     continue
                 # Only a device that has actually delivered before. One
                 # registered and never configured is an unfinished setup, not

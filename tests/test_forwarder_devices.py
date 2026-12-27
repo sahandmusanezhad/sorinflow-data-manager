@@ -221,10 +221,19 @@ class TestHealthSeparatesOnlineFromDelivering:
     def test_never_configured(self):
         assert F.health(_dev())["state"] == "never_seen"
 
-    def test_offline_when_the_heartbeat_is_stale(self):
+    @pytest.mark.parametrize("told, what", [("battery", 80), ("network", "wifi"), ("app_version", "3.4.0")])
+    def test_offline_when_the_heartbeat_is_stale(self, told, what):
         d = _dev(); d.last_seen_at = self._at(minutes=30)
+        setattr(d, told, what)
         h = F.health(d)
         assert h["state"] == "offline" and h["online"] is False
+
+    def test_an_app_without_a_heartbeat_is_not_called_dead(self):
+        """A plain SMS-to-URL app speaks only when an SMS comes. Ten minutes
+        after every code its phone was «offline», in red."""
+        d = _dev(); d.last_seen_at = d.last_code_at = self._at(minutes=30)
+        h = F.health(d)
+        assert h["state"] == "quiet" and h["online"] is False
 
     def test_online_but_silent_is_its_own_state(self):
         d = _dev(); d.last_seen_at = self._at(minutes=1)
@@ -240,8 +249,26 @@ class TestHealthSeparatesOnlineFromDelivering:
         assert F.health(d)["state"] == "disabled"
 
     def test_every_state_has_persian_the_owner_can_act_on(self):
-        for d in (_dev(), _dev(active=False)):
+        heard = _dev(); heard.last_seen_at = self._at(hours=2)
+        for d in (_dev(), _dev(active=False), heard):
             assert F.health(d)["message_fa"].strip()
+
+    @pytest.mark.asyncio
+    async def test_checking_a_phone_says_what_to_do_next(self, monkeypatch):
+        from app.api.routes import forwarder as R
+        never, quiet, offline, waiting, fine, off = (_dev() for _ in range(6))
+        quiet.last_seen_at = offline.last_seen_at = self._at(hours=2)
+        waiting.last_seen_at = fine.last_seen_at = fine.last_code_at = self._at(minutes=1)
+        offline.battery, off.is_active = 80, False
+        advice = {}
+        for d in (never, quiet, offline, waiting, fine, off):
+            async def mine(*_, d=d):
+                return d
+            monkeypatch.setattr(R, "_mine", mine)
+            answer = await R.test_device(1, db=None, user=None)
+            advice[answer["health"]["state"]] = answer["hint_fa"]
+        assert list(advice) == ["never_seen", "quiet", "offline", "no_codes_yet", "ok", "disabled"]
+        assert all(advice.values()) and len(set(advice.values())) == 6
 
 
 class TestTheOwnerIsToldWhatToFix:
@@ -311,6 +338,32 @@ class TestTheWatchNeverCriesWolf:
         assert "warned_at = None" in src, "the next outage would be silent"
 
     @pytest.mark.asyncio
+    async def test_only_an_app_that_reports_can_go_quiet(self, monkeypatch):
+        """The others have no heartbeat to miss, and their owner got an e-mail
+        about a dead phone ten minutes after every code."""
+        from contextlib import asynccontextmanager
+        from app.services import forwarder_watch
+
+        def ago(**kw):
+            return datetime.now(timezone.utc) - timedelta(**kw)
+        worked = dict(last_seen_at=ago(minutes=30), last_code_at=ago(minutes=30), created_at=ago(days=3))
+        reports, plain = self._dev(battery=80, **worked), self._dev(**worked)
+        only_tried = self._dev(last_seen_at=ago(minutes=1), created_at=ago(days=3))
+        told = []
+
+        @asynccontextmanager
+        async def session():
+            yield _DB([reports, plain, only_tried])
+
+        async def warn(device, health, db):
+            told.append(device)
+            return True
+        monkeypatch.setattr(forwarder_watch, "async_session_maker", session)
+        monkeypatch.setattr(forwarder_watch, "warn_owner", warn)
+        assert await forwarder_watch.sweep() == {"checked": 3, "warned": 1}
+        assert told == [reports]
+
+    @pytest.mark.asyncio
     async def test_a_broken_database_does_not_raise(self, monkeypatch):
         from app.services import forwarder_watch
 
@@ -342,6 +395,37 @@ class TestTheCodeNeededEmailDiagnosesThePhone:
         from app.scraper.contact_extractor import ContactExtractor
         src = inspect.getsource(ContactExtractor._notify_code_needed)
         assert "ارسال دوباره کد" in src
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("battery, says", [(80, "مشکل دارد: گوشی خاموش است"), (None, "هنوز کدی نفرستاده")])
+    async def test_a_phone_is_called_faulty_only_when_that_is_known(self, monkeypatch, battery, says):
+        """A plain SMS-to-URL app says nothing between two messages. That it is silent is no fault."""
+        from contextlib import asynccontextmanager
+        from types import SimpleNamespace
+        import app.database
+        from app.models.user import User
+        from app.scraper.contact_extractor import ContactExtractor
+        from app.services import email_service
+        d = _dev(); d.sim_phone, d.label, d.battery = "09120007001", "گوشی سارا", battery
+        d.last_seen_at = d.last_code_at = datetime.now(timezone.utc) - timedelta(hours=5)
+        rows, sent = {ForwarderDevice: [d], User: ["boss@example.com"]}, []
+
+        class Session:
+            async def execute(self, q):
+                found = rows.get(q.column_descriptions[0]["entity"], [])
+                return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: found))
+
+        @asynccontextmanager
+        async def session():
+            yield Session()
+
+        async def send(to, subject, html, text, **_):
+            sent.append(text)
+        monkeypatch.setattr(app.database, "async_session_maker", session)
+        monkeypatch.setattr(email_service, "send", send)
+        await ContactExtractor._notify_code_needed(SimpleNamespace(account_phone="09120007001"), 130)
+        assert len(sent) == 1 and "«گوشی سارا»" in sent[0] and says in sent[0]
+        assert ("مشکل دارد" in sent[0]) == (battery is not None)
 
     def test_describing_the_forwarder_cannot_break_the_alert(self):
         import inspect
@@ -415,8 +499,7 @@ class TestTheSetupGuideIsActuallyUsable:
     def test_the_placeholders_the_app_needs_survive(self):
         """These are the app's, not Python's — they must reach the phone intact."""
         tpl = self._config().replace("__KIND__", "contact")
-        for ph in ("%text%", "%sim%", "%sentStamp%", "%receivedStamp%",
-                   "%battery%", "%network%", "%Regex="):
+        for ph in ("%text%", "%sim%", "%sentStamp%", "%receivedStamp%"):
             assert ph in tpl, f"{ph} was eaten"
 
     def test_percent_formatting_is_never_used_on_it(self):
@@ -426,16 +509,18 @@ class TestTheSetupGuideIsActuallyUsable:
         src = inspect.getsource(R.device_config)
         assert "tpl %" not in src
 
-    def test_the_filled_template_is_valid_json_once_the_app_substitutes(self):
-        import json, re
+    def test_an_app_that_knows_the_message_and_nothing_else_fills_it_in(self):
+        """These four are what any SMS-to-URL app puts in. What it doesn't know
+        it leaves as it stands, and a bare %battery% is no JSON: the server
+        refused every code."""
+        from app.api.routes.scraper import OtpInbound, extract_otp_code
         out = self._config().replace("__KIND__", "contact")
-        out = re.sub(r"%Regex=[^%]*%", "523969", out)
-        for ph, v in (("%text%", "Code: 523969"), ("%sim%", "1"),
-                      ("%sentStamp%", "1700000000000"), ("%receivedStamp%", "1700000000500"),
-                      ("%battery%", "91"), ("%network%", "LTE")):
+        for ph, v in (("%text%", "Code: 523969"), ("%sim%", "sim1"),
+                      ("%sentStamp%", "1700000000000"), ("%receivedStamp%", "1700000000500")):
             out = out.replace(ph, v)
-        body = json.loads(out)
-        assert body["kind"] == "contact" and body["code"] == "523969"
+        body = OtpInbound.model_validate_json(out)
+        assert (body.kind, body.account, body.sentStamp) == ("contact", "09120007001", 1700000000000)
+        assert extract_otp_code(body.text) == "523969"
 
 
 class TestTheSetupQrCarriesTheRightThing:

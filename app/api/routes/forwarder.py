@@ -220,17 +220,19 @@ async def device_config(device_id: int, db: AsyncSession = Depends(get_db),
     base = settings.site_url
     acct = row.sim_phone or (user.divar_phone or "")
     acct2 = row.sim_phone2 or ""
-    # A token, not %s. The template is made OF %placeholders% — %text%, %sim%,
-    # %battery% — so Python's own % formatting reads them as format specifiers
-    # and raises «not enough arguments for format string». The guide then 500s
-    # and a new user's first click is a broken page.
+    # A token, not %s. The template is made OF %placeholders% — %text%, %sim% —
+    # so Python's own % formatting reads them as format specifiers and raises
+    # «not enough arguments for format string». The guide then 500s and a new
+    # user's first click is a broken page.
+    #
+    # Only what every SMS-to-URL app knows about a message. The rest it leaves
+    # as it stands, and a bare %battery% is no JSON. The code is read out of
+    # the text here.
     def _tpl(account: str) -> str:
         return (
             '{"kind":"__KIND__","account":"' + account + '",'
-            '"code":"%Regex=Code:\\\\s*(\\\\d{6})%",'
             '"text":"%text%","sim":"%sim%",'
-            '"sentStamp":%sentStamp%,"receivedStamp":%receivedStamp%,'
-            '"battery":%battery%,"network":"%network%"}'
+            '"sentStamp":%sentStamp%,"receivedStamp":%receivedStamp%}'
         )
     tpl, tpl2 = _tpl(acct), _tpl(acct2)
     headers = {
@@ -362,6 +364,8 @@ async def test_device(device_id: int, db: AsyncSession = Depends(get_db),
                       "تنظیمات را وارد کنید و در خود برنامه دکمهٔ TEST را بزنید.",
         "offline": "آخرین خبر از این گوشی قدیمی است. اینترنت گوشی روشن است؟ "
                    "برنامه در تنظیمات باتری «بدون محدودیت» است؟",
+        "quiet": "برنامهٔ این گوشی بین دو پیامک خبری نمی‌دهد. دکمهٔ TEST را در "
+                 "برنامه بزنید و همان موقع دوباره بررسی کنید.",
         "no_codes_yet": "گوشی وصل است ولی هنوز کدی نفرستاده. اگر دیوار کد فرستاده "
                         "و اینجا چیزی نیامده، «فیلتر متن» قانون را بررسی کنید.",
         "disabled": "این دستگاه غیرفعال است. برای استفادهٔ دوباره فعالش کنید.",
