@@ -268,6 +268,17 @@ class TestTheReadmeDoesNotLie:
         assert "scraping_logs" in _read("docs/architecture.md")
 
 
+def test_no_link_leads_to_somebody_elses_account():
+    """The panel's download button and the foot of the landing page did, and what stands there is not ours to change."""
+    ours, tools = "sahandmusanezhad", {"bogkonstantin", "docker", "actions"}
+    pages = [p for folder in ("app", "demo", "docs", "frontend", "k8s", "scripts", ".github") for p in (ROOT / folder).rglob("*")
+             if p.suffix in {".py", ".js", ".html", ".css", ".md", ".sh", ".yml", ".yaml"} and ".min." not in p.name and "vendor" not in p.parts]
+    found = {(owner, str(p.relative_to(ROOT))) for p in [*pages, *ROOT.glob("*.md")]
+             for owner in re.findall(r"//github\.com/([\w-]+)", p.read_text(encoding="utf-8"))}
+    assert ours in {owner for owner, _ in found}
+    assert sorted((owner, page) for owner, page in found if owner not in {ours, *tools}) == []
+
+
 def test_there_is_one_python_everywhere():
     """The image had 3.10 while the tests ran on 3.11. So the tests said nothing
     about the image, and a fixed Pillow, which left 3.10 behind, never got in."""

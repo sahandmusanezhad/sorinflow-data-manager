@@ -107,7 +107,7 @@ ITEMS=()
 for d in "$DDIR"/*; do
   base="$(basename "$d")"
   case "$base" in
-    # downloads/ is the forwarder APK mirror, fetched again every few hours;
+    # downloads/ is the office's own forwarder APK, fetched again by itself;
     # backups/ is 14 nightly JSON copies of the database the pg_dump above
     # already carries — together they would make every bundle many times
     # the size of what is irreplaceable.

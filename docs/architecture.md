@@ -38,7 +38,7 @@ Sixteen background jobs start with the application, in `lifespan` in
 | Are the Divar sessions still alive | `DIVAR_SESSION_CHECK_MINUTES` |
 | Do the proxies still answer | `PROXY_REFRESH_HOURS` |
 | Has an office phone gone quiet | `FORWARDER_WATCH_MINUTES` |
-| A fresh copy of the forwarder app | `APK_MIRROR_HOURS` |
+| A fresh copy of the office's own forwarder app | `APK_MIRROR_HOURS`, if it has one |
 | Saved scrapes whose hour has come | every minute |
 | New listings against every customer | every 5 minutes |
 | Prices that came down | every 5 minutes |

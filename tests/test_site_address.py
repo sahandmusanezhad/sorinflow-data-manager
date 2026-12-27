@@ -49,7 +49,7 @@ def test_a_message_id_is_made_in_its_name(own_domain, monkeypatch):
     assert mid.endswith(f"@{HERE}>")
 
 
-def test_the_forwarder_app_comes_from_the_server_that_shows_the_button(own_domain, monkeypatch):
+def test_the_forwarder_app_comes_from_the_server_that_shows_the_button(own_domain, monkeypatch, tmp_path):
     """A path, so it also works where the panel is opened by address and port."""
     from app.api.routes import forwarder
     from app.models.forwarder import ForwarderDevice
@@ -57,6 +57,8 @@ def test_the_forwarder_app_comes_from_the_server_that_shows_the_button(own_domai
     async def mine(*_):
         return ForwarderDevice(device_id="0123456789abcdef", secret="s" * 32, sim_phone="09120000000")
 
+    (tmp_path / "sorinflow-forwarder.apk").write_bytes(b"PK")
+    monkeypatch.setattr(get_settings(), "downloads_path", str(tmp_path))
     monkeypatch.setattr(forwarder, "_mine", mine)
     guide = asyncio.run(forwarder.device_config(1, db=None, user=SimpleNamespace(divar_phone="")))
     assert guide["android_apk_url"] == "/downloads/sorinflow-forwarder.apk"

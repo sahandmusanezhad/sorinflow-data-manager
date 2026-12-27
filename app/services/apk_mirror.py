@@ -1,5 +1,9 @@
 """
-The forwarder app's APK, served from this site instead of from GitHub.
+The office's own forwarder app, its APK served from this site instead of from
+GitHub.
+
+FORWARDER_APP_REPO names the repository its releases come out of. Without one
+nothing is fetched, and the panel's guide is about a free app.
 
 The panel's «دانلود برای اندروید» button points at this server. It has to:
 GitHub's release downloads come from objects.githubusercontent.com, which is
@@ -26,11 +30,17 @@ from app.config import get_settings
 
 settings = get_settings()
 
-REPO = "sobhanaz/sorinflow-sms-forwarder"
-LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
-RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 APK_NAME = "sorinflow-forwarder.apk"
 CHECK_SECONDS = 6 * 3600
+
+
+def app_repo() -> str:
+    """«owner/name» out of the name or the address in the settings, '' when the office has no app."""
+    return settings.forwarder_app_repo.strip().removeprefix("https://github.com/").removesuffix("/").removesuffix(".git")
+
+
+def release_page() -> str:
+    return f"https://github.com/{app_repo()}/releases/latest" if app_repo() else ""
 
 
 def downloads_dir() -> Path:
@@ -67,7 +77,7 @@ async def refresh() -> dict:
     async with httpx.AsyncClient(timeout=30, follow_redirects=True,
                                  headers={"Accept": "application/vnd.github+json",
                                           "User-Agent": "sorinflow-apk-mirror"}) as c:
-        r = await c.get(LATEST_URL)
+        r = await c.get(f"https://api.github.com/repos/{app_repo()}/releases/latest")
         r.raise_for_status()
         tag, url, size = pick_apk_asset(r.json())
         if not tag or not url:
@@ -96,9 +106,9 @@ async def refresh() -> dict:
 
 
 async def mirror_loop() -> None:
-    """Runs for the life of the process. APK_MIRROR_HOURS=0 disables."""
+    """Runs for the life of the process, if the office has an app. APK_MIRROR_HOURS=0 disables."""
     every = float(getattr(settings, "apk_mirror_hours", 6) or 0)
-    if every <= 0:
+    if every <= 0 or not app_repo():
         logger.info("[apk-mirror] disabled")
         return
     await asyncio.sleep(120)         # let startup finish

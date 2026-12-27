@@ -286,7 +286,7 @@ runs it at 04:00 Tehran, and «همین حالا» on the panel's second backup 
 | the full database, with its roles and a row count of every table | photos of listings, which can be collected again |
 | the Secret with every key | the browser's caches |
 | Divar sessions, browser profiles and avatars | the nightly snapshots |
-| the HTTPS certificate | the forwarder app |
+| the HTTPS certificate | the office's own forwarder app |
 
 It is encrypted with `DR_BACKUP_PASSPHRASE`, split into parts of 45 MB, and sent to the
 same Telegram chat with a list of checksums. Keep the passphrase somewhere else than the

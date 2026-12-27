@@ -28,19 +28,19 @@ from app.database import get_db
 from app.models.forwarder import ForwarderDevice, new_secret
 from app.models.user import User
 from app.services import forwarder as fw
-from app.services.apk_mirror import APK_NAME
+from app.services.apk_mirror import APK_NAME, apk_path, release_page
 
 router = APIRouter()
 settings = get_settings()
 
-# Where the Android build lives. Not on Play: the app reads every SMS, which
-# Play's SMS policy does not allow for a use like this, so it is sideloaded.
-# Served from this site — a copy of the latest GitHub release, kept fresh by
-# app.services.apk_mirror — because GitHub's download host is slow or blocked
-# from Iranian carriers, i.e. from the phone that needs it. A path only: the
-# button sits in the panel, and that comes from the same server.
+# Where the office's own Android build lives, if it has one. Not on Play: the app
+# reads every SMS, which Play's SMS policy does not allow for a use like this,
+# so it is sideloaded. Served from this site — a copy of the latest GitHub
+# release, kept fresh by app.services.apk_mirror — because GitHub's download
+# host is slow or blocked from Iranian carriers, i.e. from the phone that needs
+# it. A path only: the button sits in the panel, and that comes from the same
+# server.
 ANDROID_APK_URL = f"/downloads/{APK_NAME}"
-ANDROID_SOURCE_URL = "https://github.com/sobhanaz/sorinflow-sms-forwarder"
 
 
 def _apk_version() -> str:
@@ -240,7 +240,7 @@ async def device_config(device_id: int, db: AsyncSession = Depends(get_db),
         "X-Forwarder-Id": row.device_id,
         "X-OTP-Secret": row.secret,
     }
-    # What the SorinFlow Forwarder app scans instead of being typed into.
+    # What an app of the office's own scans instead of being typed into.
     #
     # Computed from the row on every request and never stored, so it follows
     # the truth automatically: rotate the secret, edit the SIM, move the
@@ -261,11 +261,11 @@ async def device_config(device_id: int, db: AsyncSession = Depends(get_db),
     return {
         "device": row.to_dict(reveal_secret=True),
         "setup_payload": setup_payload,
-        "android_apk_url": ANDROID_APK_URL,
+        # Without an app of the office's own both addresses are empty, and the
+        # guide is about a free one.
+        "android_apk_url": ANDROID_APK_URL if apk_path().exists() else "",
         "android_apk_version": _apk_version(),
-        "android_source_url": ANDROID_SOURCE_URL,
-        "android_release_url": ANDROID_SOURCE_URL + "/releases/latest",
-        "ios": {"available": False, "message_fa": "نسخهٔ آیفون به‌زودی"},
+        "android_release_url": release_page(),
         "endpoints": {
             "inbound": f"{base}/api/scraper/otp-inbound",
             "heartbeat": f"{base}/api/scraper/forwarder-heartbeat",

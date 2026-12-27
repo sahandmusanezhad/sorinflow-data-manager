@@ -9,7 +9,7 @@ within seconds. Without a phone, the run waits and the panel asks a person.
 - [Connect a phone](#connect-a-phone)
 - [What the phone sends](#what-the-phone-sends)
 - [What the server decides](#what-the-server-decides)
-- [Use another forwarder app](#use-another-forwarder-app)
+- [Offer an app of your own](#offer-an-app-of-your-own)
 - [When codes do not arrive](#when-codes-do-not-arrive)
 
 ## How a code travels
@@ -38,16 +38,21 @@ recent one.
 
 1. In the panel, open **فرستندهٔ پیامک** and press **افزودن گوشی**. Give the phone a name
    and the number of its SIM. A phone with two SIMs takes both numbers.
-2. The guide that opens has the download button. The app is SorinFlow Forwarder, a
-   fork of
-   [android_income_sms_gateway_webhook](https://github.com/bogkonstantin/android_income_sms_gateway_webhook).
-   The server keeps a copy of its latest release, taken from the repository named in
-   [`apk_mirror.py`](../app/services/apk_mirror.py). It is not on Google Play, which does
-   not accept apps that read SMS for this purpose.
-3. In the app, choose **Set up**, then **Scan QR**, and scan the code from the guide. It
-   carries the server's address, the numbers and this phone's own secret, so the panel
-   keeps it covered until you tap it.
-4. Press **Send test to server** in the app, then **بررسی اتصال** in the panel.
+2. The guide that opens links to the app,
+   [SMS to URL Forwarder](https://f-droid.org/packages/tech.bogomolov.incomingsmsgateway/).
+   It is free, [open source](https://github.com/bogkonstantin/android_income_sms_gateway_webhook)
+   and for Android only. It is not on Google Play, which does not accept apps that read
+   SMS for this purpose.
+3. In the app, make two rules and copy their values out of the guide. They hold the
+   server's address, the number of the SIM and this phone's own secret. With two SIMs,
+   make both rules once for each.
+
+   | Rule | Text filter | `kind` in its body |
+   |---|---|---|
+   | Contact codes | `اطلاعات تماس` | `contact` |
+   | Login codes | `کد تایید` | `login` |
+
+4. Press **Test** in the app, and right after it **بررسی اتصال** in the panel.
 5. Stop the phone from closing the app. This step decides whether it still works
    tomorrow:
 
@@ -67,11 +72,6 @@ Every phone has its own secret. **کلید تازه** makes a new one and shuts 
 at once, which is what to press when a phone is lost. Removing one phone does not touch
 the others.
 
-> [!NOTE]
-> The download button always points at `sorinflow.com`. Your own server keeps a copy
-> of the latest release too, at `/downloads/sorinflow-forwarder.apk`. It looks for a
-> newer one every `APK_MIRROR_HOURS`.
-
 ## What the phone sends
 
 Two endpoints take the phone's traffic. They stand outside the login and check every
@@ -80,13 +80,21 @@ request themselves.
 | Endpoint | When | Body |
 |---|---|---|
 | `POST /api/scraper/otp-inbound` | an SMS from Divar arrived | `{"kind", "account", "code", "text", "sim", "sentStamp", "receivedStamp"}` |
-| `POST /api/scraper/forwarder-heartbeat` | every 5 minutes | `{"account", "battery", "network", "version"}` |
+| `POST /api/scraper/forwarder-heartbeat` | every 5 minutes, from an app that can | `{"account", "battery", "network", "version"}` |
 
 - `kind` is `contact`, `login` or `test`. Without it, the server decides from the text.
 - `account` is the Divar number, which is the number of the SIM.
 - `code` may be empty. The server then looks for `Code:` and six digits in `text`,
   Persian digits included.
 - `sentStamp` and `receivedStamp` are the phone's times in milliseconds.
+
+The guide gives the app this body, and the app fills in what stands between the percent
+signs. The server reads the code from `text`:
+
+```text
+{"kind":"contact","account":"<the SIM's number>","text":"%text%","sim":"%sim%",
+ "sentStamp":%sentStamp%,"receivedStamp":%receivedStamp%}
+```
 
 The request says who it is in its headers:
 
@@ -97,7 +105,7 @@ The request says who it is in its headers:
 | `X-OTP-Secret` | the secret itself, for an app that cannot sign. Use it over HTTPS only. |
 
 Try it from a terminal. Register a phone with the SIM number `09120000099`, and copy its
-id and secret from the guide's fields for manual entry:
+id and secret from the headers in the guide:
 
 ```bash
 DEVICE=the-phone-id
@@ -146,26 +154,27 @@ not grow. After `OTP_NOTIFY_AFTER_SECONDS` the owner of the run gets a message.
 
 The full code never reaches the database. The log keeps its last two digits.
 
-## Use another forwarder app
+## Offer an app of your own
 
-Any app that can send an SMS to a web address will do. For the stock
-[android_income_sms_gateway_webhook](https://github.com/bogkonstantin/android_income_sms_gateway_webhook),
-the panel's guide lists the exact values to copy. They come down to two rules:
+An office can build a forwarder app of its own and set its phones up by a scan. The guide
+then shows a button that downloads this app, and a QR code. There are two ways to hand it
+over:
 
-| Rule | Text filter | `kind` |
-|---|---|---|
-| Contact codes | `اطلاعات تماس` | `contact` |
-| Login codes | `کد تایید` | `login` |
+- Name the GitHub repository of its releases in `FORWARDER_APP_REPO`. The server keeps a
+  copy of the latest APK, because GitHub's downloads are slow or blocked for some Iranian
+  carriers, and looks for a newer one every `APK_MIRROR_HOURS`.
+- Or put the APK into `DOWNLOADS_PATH` yourself, as `sorinflow-forwarder.apk`. Docker
+  Compose keeps that folder at `data/downloads`.
 
-Both go to `https://your-domain/api/scraper/otp-inbound` with the headers
-`X-Forwarder-Id` and `X-OTP-Secret`, and with this body:
+The app has to understand the link in the QR code:
 
 ```text
-{"kind":"contact","account":"<the SIM's number>","text":"%text%","sim":"%sim%",
- "sentStamp":%sentStamp%,"receivedStamp":%receivedStamp%}
+sorinflow://setup?server=https%3A%2F%2Fyour-domain&account=09120000001&account2=09120000011&device=the-phone-id&secret=the-phone-secret
 ```
 
-The server reads the code from `text`.
+`account2` is there only for a phone with two SIMs. The link holds the phone's secret, so
+the panel keeps the code covered until somebody taps it. An app that also sends heartbeats
+lets the panel notice when its phone goes quiet.
 
 ## When codes do not arrive
 

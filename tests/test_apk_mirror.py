@@ -1,9 +1,12 @@
 """
-The forwarder APK is served from this site, mirrored from GitHub.
+The APK of an office's own forwarder app is served from its site, mirrored from
+GitHub.
 
 The phone that needs the app is the one that cannot fetch it from GitHub's
 download host, so the panel's button must point here — and what is here must
 be the latest release, whole, with the version shown beside the button.
+
+Which app that is, the office says. Without an answer nothing is fetched.
 """
 import os
 import sys
@@ -22,12 +25,48 @@ os.environ.setdefault("IMAGES_PATH", "/tmp")
 
 from app.services import apk_mirror as m   # noqa: E402
 
+APP = "an-office/its-phone-app"
+LATEST = f"https://api.github.com/repos/{APP}/releases/latest"
 APK = b"PK\x03\x04" + b"x" * 5000
 RELEASE = {"tag_name": "v3.1.1", "assets": [
     {"name": "notes.txt", "browser_download_url": "https://dl/notes.txt", "size": 5},
     {"name": "sorinflow-forwarder-v3.1.1.apk",
      "browser_download_url": "https://dl/sorinflow-forwarder-v3.1.1.apk", "size": len(APK)},
 ]}
+
+
+@pytest.fixture(autouse=True)
+def an_office_with_its_own_app(monkeypatch):
+    monkeypatch.setattr(m.settings, "forwarder_app_repo", APP)
+
+
+class TestWhoseApp:
+
+    @pytest.mark.parametrize("given", [APP, f"https://github.com/{APP}", f" https://github.com/{APP}/ ", f"https://github.com/{APP}.git"])
+    def test_its_name_or_its_address_will_do(self, given, monkeypatch):
+        monkeypatch.setattr(m.settings, "forwarder_app_repo", given)
+        assert m.app_repo() == APP
+        assert m.release_page() == f"https://github.com/{APP}/releases/latest"
+
+    def test_there_is_none_until_the_office_says_so(self, monkeypatch):
+        monkeypatch.setattr(m.settings, "forwarder_app_repo", type(m.settings).model_fields["forwarder_app_repo"].default)
+        assert m.app_repo() == m.release_page() == ""
+
+    @pytest.mark.parametrize("repo, hours, looks", [(APP, 6, True), ("", 6, False), (APP, 0, False)])
+    def test_without_one_nothing_is_fetched(self, repo, hours, looks, monkeypatch):
+        class ItWaitsForItsTurn(Exception):
+            pass
+
+        async def sleep(_seconds):
+            raise ItWaitsForItsTurn
+        monkeypatch.setattr(m.settings, "forwarder_app_repo", repo)
+        monkeypatch.setattr(m.settings, "apk_mirror_hours", hours)
+        monkeypatch.setattr(m.asyncio, "sleep", sleep)
+        if looks:
+            with pytest.raises(ItWaitsForItsTurn):
+                asyncio.run(m.mirror_loop())
+        else:
+            asyncio.run(m.mirror_loop())
 
 
 class TestPickingTheAsset:
@@ -45,7 +84,7 @@ def _fake_client(release, body, monkeypatch, calls):
     """httpx.AsyncClient that answers GitHub from memory."""
     def handler(req: httpx.Request):
         calls.append(str(req.url))
-        if str(req.url) == m.LATEST_URL:
+        if str(req.url) == LATEST:
             return httpx.Response(200, json=release)
         return httpx.Response(200, content=body)
 
@@ -79,7 +118,7 @@ class TestRefreshing:
         _fake_client(RELEASE, APK, monkeypatch, calls)
         r = asyncio.run(m.refresh())
         assert r["changed"] is False and r["version"] == "v3.1.1"
-        assert calls == [m.LATEST_URL], "the asset was fetched although nothing moved"
+        assert calls == [LATEST], "the asset was fetched although nothing moved"
 
     def test_a_short_download_never_replaces_the_good_copy(self, tmp_path, monkeypatch):
         """A network that drops mid-file must not leave a truncated APK where
@@ -116,12 +155,6 @@ class TestItIsWiredIn:
         src = Path("app/main.py").read_text(encoding="utf-8")
         assert "apk_task = asyncio.create_task(_apk_mirror())" in src
         assert "apk_task.cancel()" in src
-
-    def test_the_guide_gets_the_version_and_the_source(self):
-        src = Path("app/api/routes/forwarder.py").read_text(encoding="utf-8")
-        assert '"android_apk_version": _apk_version()' in src
-        assert '"android_release_url"' in src
-        assert "sobhanaz/sorinflow-sms-forwarder" in src
 
     def test_the_guide_names_the_real_apps_buttons(self):
         js = Path("frontend/js/app.js").read_text(encoding="utf-8")

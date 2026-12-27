@@ -6544,7 +6544,7 @@ async function fwRotate(id) {
         // headers and the template all carry the key, and the old one is dead
         // the moment the rotate returns.
         await fwGuide(id);
-        showToast('کلید عوض شد', 'کد QR تازه را با گوشی اسکن کنید', 'warning');
+        showToast('کلید عوض شد', 'راهنما تازه شد؛ گوشی را دوباره تنظیم کنید', 'warning');
     } catch (e) { showToast('خطا', e.message, 'danger'); }
 }
 
@@ -6555,7 +6555,7 @@ async function fwEditPhone(id, slot = 1) {
         body: second
             ? 'شمارهٔ سیم‌کارت <b>دوم</b> این گوشی — برای گوشی دو سیم‌کارته که از هر دو برای دیوار استفاده می‌کنید. خالی یعنی سیم‌کارت دوم ندارد.'
             : 'شمارهٔ سیم‌کارتی که داخل این گوشی است — <b>همان شماره‌ای که کد دیوار روی آن می‌آید</b>.',
-        note: 'کد راه‌اندازی با شمارهٔ تازه ساخته می‌شود؛ گوشی را دوباره اسکن کنید.',
+        note: 'راهنما با شمارهٔ تازه ساخته می‌شود؛ بعد گوشی را دوباره تنظیم کنید.',
         okLabel: 'ذخیره',
         field: { label: 'شمارهٔ موبایل', placeholder: second ? '09xxxxxxxxx یا خالی' : '09123456789',
                  dir: 'ltr', inputmode: 'numeric',
@@ -6571,7 +6571,7 @@ async function fwEditPhone(id, slot = 1) {
         // device would be showing the old one.
         if (_fwQrDeviceId === id) {
             await fwGuide(id);
-            showToast('شماره عوض شد', 'کد راه‌اندازی تازه شد — دوباره اسکن کنید', 'warning');
+            showToast('شماره عوض شد', 'راهنما تازه شد؛ گوشی را دوباره تنظیم کنید', 'warning');
         } else showToast('شماره عوض شد', '', 'success');
     } catch (e) { showToast('خطا', e.message, 'danger'); }
 }
@@ -6642,25 +6642,36 @@ async function fwGuide(id, cfg) {
         const hdr = JSON.stringify(c.headers);
         _fwSetupPayload = c.setup_payload || '';
 
+        // An app of the office's own scans the code. Without one the guide is
+        // about a free app, and the same values are copied into it.
+        const own = Boolean(c.android_apk_url || c.android_release_url);
+        const app = own ? 'SorinFlow Forwarder' : 'SMS to URL Forwarder';
+        const version = c.android_apk_version ? ` <span class="badge bg-light text-dark ms-1" dir="ltr">${esc(c.android_apk_version)}</span>` : '';
+        const downloads = (own ? [
+            [c.android_apk_url, 'bi-android2', `دانلود برای اندروید${version}`],
+            [c.android_release_url, 'bi-github', c.android_apk_url ? 'یا از GitHub' : 'دانلود از GitHub'],
+        ] : [
+            ['https://f-droid.org/packages/tech.bogomolov.incomingsmsgateway/', 'bi-android2', 'دانلود از F-Droid'],
+            ['https://github.com/bogkonstantin/android_income_sms_gateway_webhook', 'bi-github', 'یا از GitHub'],
+        ]).filter(([href]) => href);
+
         box.innerHTML = `
         <ol class="fw-steps">
           <li><b>برنامه را نصب کنید.</b>
             <div class="mt-1 mb-2 d-flex align-items-center gap-2 flex-wrap">
-              <a class="btn btn-sm btn-primary" href="${esc(c.android_apk_url)}">
-                <i class="bi bi-android2"></i> دانلود برای اندروید${c.android_apk_version ? ` <span class="badge bg-light text-dark ms-1" dir="ltr">${esc(c.android_apk_version)}</span>` : ''}
-              </a>
-              <a class="small" href="${esc(c.android_release_url)}" target="_blank" rel="noopener">
-                <i class="bi bi-github"></i> یا از GitHub
-              </a>
-              <span class="badge bg-secondary-subtle text-secondary">
-                <i class="bi bi-apple"></i> ${esc(c.ios.message_fa)}
-              </span>
+              ${downloads.map(([href, icon, label], i) => `
+              <a class="${i ? 'small' : 'btn btn-sm btn-primary'}" href="${esc(href)}"${href.startsWith('/') ? '' : ' target="_blank" rel="noopener"'}>
+                <i class="bi ${icon}"></i> ${label}
+              </a>`).join('')}
+              <span class="badge bg-secondary-subtle text-secondary">فقط اندروید</span>
             </div>
             <div class="fw-note">
-              برنامهٔ <b>SorinFlow Forwarder</b> در گوگل‌پلی نیست، چون پیامک‌ها را می‌خواند و گوگل
-              برای این کار اجازه نمی‌دهد. فایل را دانلود و نصب کنید. <b>Play Protect هشدار می‌دهد</b> —
-              «جزئیات بیشتر ← به هر حال نصب کن» را بزنید؛ برنامه فقط کد دیوار را به همین سرور می‌فرستد.
-              برنامه خودش نسخه‌های تازه را از GitHub پیشنهاد می‌دهد.
+              برنامهٔ <b>${app}</b>${own ? '' : ' رایگان و متن‌باز است و'} در گوگل‌پلی نیست، چون پیامک‌ها را می‌خواند و گوگل
+              برای این کار اجازه نمی‌دهد. ${own ? 'فایل را دانلود و نصب کنید.'
+                : 'در صفحهٔ F-Droid پایین بروید، <b>Download APK</b> را بزنید و فایل را نصب کنید.'}
+              <b>Play Protect هشدار می‌دهد</b> — «جزئیات بیشتر ← به هر حال نصب کن» را بزنید؛
+              ${own ? 'برنامه فقط کد دیوار را به همین سرور می‌فرستد.'
+                : 'برنامه فقط پیامک‌هایی را که قانون‌های پایین می‌گویند به همین سرور می‌فرستد.'}
             </div>
           </li>
 
@@ -6668,13 +6679,13 @@ async function fwGuide(id, cfg) {
             <div class="fw-note">اولین بار که باز می‌کنید می‌پرسد (پیامک و اعلان). اگر اشتباهی «نه» زدید:</div>
             <div class="fw-path">
               <b>تنظیمات گوشی</b><span class="sep">←</span><b>برنامه‌ها</b><span class="sep">←</span>
-              <b>SorinFlow Forwarder</b><span class="sep">←</span><b>مجوزها</b><span class="sep">←</span>
+              <b>${app}</b><span class="sep">←</span><b>مجوزها</b><span class="sep">←</span>
               <b>پیامک</b><span class="sep">←</span><span class="goal">اجازه</span>
             </div>
             <div class="fw-note">اندروید ۱۳ به بالا برای برنامه‌های نصب‌شده از فایل، مجوز پیامک را قفل می‌کند. اول این را باز کنید:</div>
             <div class="fw-path">
               <b>تنظیمات گوشی</b><span class="sep">←</span><b>برنامه‌ها</b><span class="sep">←</span>
-              <b>SorinFlow Forwarder</b><span class="sep">←</span><b>⋮ (بالا راست)</b><span class="sep">←</span>
+              <b>${app}</b><span class="sep">←</span><b>⋮ (بالا راست)</b><span class="sep">←</span>
               <span class="goal">Allow restricted settings</span>
             </div>
           </li>
@@ -6682,28 +6693,28 @@ async function fwGuide(id, cfg) {
           <li><b>نگذارید گوشی برنامه را ببندد.</b> <span class="fw-warn">(مهم‌ترین قدم)</span>
             <div class="fw-path">
               <b>تنظیمات گوشی</b><span class="sep">←</span><b>باتری</b><span class="sep">←</span>
-              <b>SorinFlow Forwarder</b><span class="sep">←</span><span class="goal">بدون محدودیت</span>
+              <b>${app}</b><span class="sep">←</span><span class="goal">بدون محدودیت</span>
             </div>
             <div class="fw-path">
               <b>تنظیمات گوشی</b><span class="sep">←</span><b>برنامه‌ها</b><span class="sep">←</span>
-              <b>SorinFlow Forwarder</b><span class="sep">←</span><span class="goal">Autostart</span>
+              <b>${app}</b><span class="sep">←</span><span class="goal">Autostart</span>
               <span class="sep">(شیائومی)</span>
             </div>
             <div class="fw-path">
               <b>تنظیمات گوشی</b><span class="sep">←</span><b>برنامه‌ها</b><span class="sep">←</span>
-              <b>SorinFlow Forwarder</b><span class="sep">←</span><b>Pause app activity if unused</b><span class="sep">←</span>
+              <b>${app}</b><span class="sep">←</span><b>Pause app activity if unused</b><span class="sep">←</span>
               <span class="goal">خاموش</span>
             </div>
             <div class="fw-note">
-              و برنامه را در لیست برنامه‌های باز <b>قفل کنید</b>. برنامه خودش هم هر ۱۵ دقیقه
-              سرویسش را زنده می‌کند و اجازهٔ «بدون محدودیت» را می‌پرسد — قبولش کنید.
+              و برنامه را در لیست برنامه‌های باز <b>قفل کنید</b>.${own ? ` برنامه خودش هم هر ۱۵ دقیقه
+              سرویسش را زنده می‌کند و اجازهٔ «بدون محدودیت» را می‌پرسد — قبولش کنید.` : ''}
               اگر این کارها را نکنید، گوشی بعد از چند ساعت برنامه را می‌بندد و کدها نمی‌رسند.
               <br>اگر پیامک دیوار در «پیام‌رسان» گوگل می‌آید، <b>RCS را خاموش کنید</b> — پیام RCS اصلاً پیامک نیست.
             </div>
           </li>
 
           <li><b>تنظیمات را وارد کنید.</b>
-            <div class="fw-qr">
+            ${own ? `<div class="fw-qr">
               <div class="fw-qr-wrap" id="fw-qr-wrap">
                 <div id="fw-setup-qrcode" style="display:inline-block;background:#fff;padding:10px;border-radius:10px"></div>
                 <div class="fw-qr-shield" id="fw-qr-shield" role="button" tabindex="0"
@@ -6715,7 +6726,7 @@ async function fwGuide(id, cfg) {
               </div>
               <div class="fw-qr-timer" id="fw-qr-timer"></div>
               <div class="fw-note">
-                در برنامهٔ <b>SorinFlow Forwarder</b>: روی کارت SorinFlow دکمهٔ <b>Set up</b> ←
+                در برنامهٔ <b>${app}</b>: روی کارت SorinFlow دکمهٔ <b>Set up</b> ←
                 <b>Scan QR</b> ← این کد را اسکن کنید ← فیلدها پر می‌شود ← <b>Save</b>.
                 همین لینک را اگر روی خود گوشی باز کنید (دوربین یا یک پیام)
                 صفحهٔ راه‌اندازی از قبل پر می‌شود.
@@ -6725,7 +6736,11 @@ async function fwGuide(id, cfg) {
               </div>
               <button onclick="fwCopyPayload()"><i class="bi bi-link-45deg"></i> کپی لینک راه‌اندازی</button>
             </div>
-            <div class="fw-qr-or">یا اگر برنامهٔ عمومی SMS Forwarder را دارید، دستی وارد کنید</div>
+            <div class="fw-qr-or">یا اگر برنامهٔ عمومی SMS Forwarder را دارید، دستی وارد کنید</div>` : `
+            <div class="fw-note">
+              در برنامه یک قانون تازه بسازید و این‌ها را یکی‌یکی در آن کپی کنید.
+              اگر همین صفحه را روی خود گوشی باز کنید، کپی کردن راحت‌تر است.
+            </div>`}
             <div class="fw-fields">
               ${_fwCopyRow('فرستنده (Sender)', '*', 'ستاره یعنی همهٔ پیامک‌ها — فیلتر متن کار جداسازی را می‌کند')}
               ${_fwCopyRow('فیلتر متن (Text filter)', r1.text_filter, r1.why_fa)}
@@ -6740,11 +6755,12 @@ async function fwGuide(id, cfg) {
             </div>
           </li>
 
-          <li><b>دکمهٔ «Send test to server» را در برنامه بزنید.</b>
+          <li><b>دکمهٔ «${own ? 'Send test to server' : 'Test'}» را در برنامه بزنید.</b>
             <div class="fw-note">
-              چند ثانیه بعد وضعیت HTTP، زمان رفت‌وبرگشت و پاسخ سرور را نشان می‌دهد و خط سرور
+              ${own ? `چند ثانیه بعد وضعیت HTTP، زمان رفت‌وبرگشت و پاسخ سرور را نشان می‌دهد و خط سرور
               روی کارت سبز می‌شود. بعد اینجا دکمهٔ
-              <i class="bi bi-activity"></i> را بزنید تا از این طرف هم تأیید شود.
+              <i class="bi bi-activity"></i> را بزنید تا از این طرف هم تأیید شود.` : `همان موقع اینجا، در «گوشی‌های من»، دکمهٔ
+              <i class="bi bi-activity"></i> را بزنید. اگر نوشت «گوشی وصل است»، پیام گوشی به سرور می‌رسد.`}
             </div>
           </li>
 
@@ -6752,12 +6768,12 @@ async function fwGuide(id, cfg) {
             <div class="fw-fields">
               ${_fwCopyRow('فیلتر متن', r2.text_filter, r2.why_fa)}
               ${_fwCopyRow('قالب پیام', r2.template)}
-              <div class="fw-note">آدرس و هدرها همان قبلی است.</div>
+              <div class="fw-note">فرستنده، آدرس و هدرها همان قبلی است.</div>
             </div>
             ${(c.rules_sim2 || []).length ? `
-            <div class="fw-note mt-2"><b>گوشی دو سیم‌کارته:</b> کد QR بالا هر دو شماره را دارد و برنامهٔ SorinFlow Forwarder
-              خودش برای هر سیم‌کارت یک جفت قانون می‌سازد (SIM 1 ← <span dir="ltr">${esc(c.accounts[0])}</span>،
-              SIM 2 ← <span dir="ltr">${esc(c.accounts[1])}</span>). در برنامهٔ عمومی، همین دو قانون را یک بار دیگر
+            <div class="fw-note mt-2"><b>گوشی دو سیم‌کارته:</b> ${own ? `کد QR بالا هر دو شماره را دارد و برنامهٔ ${app}
+              خودش برای هر سیم‌کارت یک جفت قانون می‌سازد` : 'هر سیم‌کارت دو قانون خودش را می‌خواهد'} (SIM 1 ← <span dir="ltr">${esc(c.accounts[0])}</span>،
+              SIM 2 ← <span dir="ltr">${esc(c.accounts[1])}</span>). ${own ? 'در برنامهٔ عمومی،' : 'در قانون‌های بالا «SIM slot = 1» را انتخاب کنید و'} همین دو قانون را یک بار دیگر
               با «SIM slot = 2» و این قالب‌ها بسازید:</div>
             <div class="fw-fields">
               ${_fwCopyRow('قالب پیام — سیم‌کارت دوم، اطلاعات تماس', c.rules_sim2[0].template)}

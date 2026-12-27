@@ -112,7 +112,8 @@ The nine that set the pace, from `SCRAPER_REVEAL_MIN_GAP_SECONDS` to
 | `OTP_RESEND_AFTER_SECONDS` | `90` | Then the browser asks Divar to send the code again, twice at most |
 | `OTP_INBOUND_SECRET` | empty | One shared secret for older forwarder phones. Phones registered in the panel have their own |
 | `FORWARDER_WATCH_MINUTES` | `5.0` | How often the office phones are checked. `0` switches it off |
-| `APK_MIRROR_HOURS` | `6.0` | How often the forwarder app is fetched from GitHub. `0` switches it off |
+| `FORWARDER_APP_REPO` | empty | The GitHub repository of [a forwarder app of your own](sms-forwarder.md#offer-an-app-of-your-own), `owner/name`. The panel then offers its latest release instead of the free app |
+| `APK_MIRROR_HOURS` | `6.0` | How often that release is fetched. `0` switches it off |
 
 ### Pictures
 
@@ -228,5 +229,5 @@ Docker.
 |---|---|---|
 | `IMAGES_PATH` | `/app/data/images` | Photos |
 | `COOKIES_PATH` | `/app/data/cookies` | Divar sessions |
-| `DOWNLOADS_PATH` | `/app/data/downloads` | The forwarder app |
+| `DOWNLOADS_PATH` | `/app/data/downloads` | The office's own forwarder app |
 | `LOGS_PATH` | `/app/logs` | Logs |
